@@ -234,7 +234,7 @@ def test_only_the_planner(monkeypatch):
 # ---- the tap
 def test_a_tap_on_the_card_opens_nothing_else():
   H, sent, passed = load("hooks"), [], []
-  own = NS(down=False, hit=lambda x, y: x < 100, tap=lambda: sent.append(1))
+  own = NS(down=False, broken=False, connect=lambda: None, touched=lambda x, y: x < 100, tap=lambda: sent.append(1))
   navigation = NS(press=lambda *a: passed.append("press"), release=lambda *a: passed.append("release"), cancel=lambda: passed.append("cancel"))
   owner = NS(navigation=navigation)
   H.listen(own, owner)
@@ -244,6 +244,72 @@ def test_a_tap_on_the_card_opens_nothing_else():
   assert sent == [1] and passed == ["press", "release"]
   navigation.press(50, 0, None), navigation.release(500, 0, None)
   assert sent == [1]                             # the finger slid off the card
+
+
+class Navigation:
+  """StarPilot's own card takes its touches like this."""
+  def __init__(self):
+    self.passed = []
+  def press(self, x, y, state):
+    self.cancel()
+    self.passed.append("press")
+    return False
+  def release(self, x, y, state):
+    self.passed.append("release")
+  def cancel(self):
+    pass
+
+
+def real_card(monkeypatch):
+  """The card as it really is on the comma: on top of StarPilot's own card class. Only the drawing is left out."""
+  monkeypatch.setitem(sys.modules, "openpilot.starpilot.ui.presentation", NS(FontRole=NS(BOLD=0)))
+  H = load("hooks")
+  card, owner, sent = H.card({"side": "right"}), NS(navigation=Navigation()), []
+  card.sock, card.drawn = NS(send=sent.append), time.monotonic()
+  H.listen(card, owner)
+  return card, owner.navigation, sent
+
+
+def test_touches_with_starpilots_real_card_class(monkeypatch):
+  card, navigation, sent = real_card(monkeypatch)
+  assert navigation.press(50, 50, None) is False and navigation.release(50, 50, None) is None     # no card on the screen
+  assert navigation.passed == ["press", "release"] and not sent
+  card.bounds = (162, 102, 142, 42)
+  assert navigation.press(5, 5, None) is False
+  assert navigation.press(230, 120, None) is True and navigation.release(230, 120, None) is None and len(sent) == 1
+  navigation.press(230, 120, None), navigation.release(230, 230, None), navigation.cancel()
+  assert len(sent) == 1 and not card.broken
+  card.drawn -= 2                                                        # the card isn't drawn any more: no button left behind
+  assert navigation.press(230, 120, None) is False and navigation.release(230, 120, None) is None and len(sent) == 1
+
+
+def test_our_own_mistake_never_reaches_starpilots_screen(monkeypatch):
+  card, navigation, sent = real_card(monkeypatch)
+  card.bounds = "nonsense"
+  assert navigation.press(5, 5, None) is False and card.broken
+  card.bounds = (162, 102, 142, 42)
+  assert navigation.press(230, 120, None) is False and not sent          # switched off, StarPilot gets every touch
+  card, navigation, _ = real_card(monkeypatch)
+  card.bounds, card.sock = (162, 102, 142, 42), None
+  monkeypatch.setattr(card, "tap", lambda: 1 / 0)
+  assert navigation.press(230, 120, None) is True and navigation.release(230, 120, None) is None and card.broken
+
+
+def test_the_line_for_taps_is_open_before_the_first_tap(monkeypatch):
+  opened = []
+  monkeypatch.setitem(sys.modules, "openpilot.cereal", NS(messaging=NS(pub_sock=lambda name: opened.append(name) or NS(send=opened.append))))
+  monkeypatch.setitem(sys.modules, "openpilot.starpilot.ui.presentation", NS(FontRole=NS(BOLD=0)))
+  H = load("hooks")
+  card, owner = H.card({"side": "right"}), NS(navigation=Navigation())
+  H.listen(card, owner), H.listen(card, owner)
+  assert opened == ["sweetSpotTap"]
+
+
+def test_no_name_is_used_twice(monkeypatch):
+  from openpilot.starpilot.software.zerog_views import Renderer
+  card, _, _ = real_card(monkeypatch)
+  base = set(vars(Renderer([]))) | {n for n in dir(Renderer) if not n.startswith("__")}
+  assert {n for n in vars(type(card)) if not n.startswith("__")} & base == {"road", "paint"}
 
 
 def test_the_wheel_button_starts_and_stops_it(monkeypatch):

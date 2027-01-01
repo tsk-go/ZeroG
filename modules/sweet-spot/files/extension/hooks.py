@@ -34,7 +34,7 @@ def card(settings):
   from openpilot.starpilot.ui.presentation import FontRole
 
   class Card(Renderer):
-    seen, refresh, state, bounds, down, sock = {}, 0., None, None, False, None
+    seen, refresh, state, bounds, drawn, down, sock, broken = {}, 0., None, None, 0., False, None, False
 
     def road(self, next_call, settings, owner, state):
       self.state, self.bounds = state, None      # no card, no button
@@ -54,20 +54,23 @@ def card(settings):
         self.seen = services.read(directory / MANIFEST) if running else {}
       lines = words(self.seen, bool(getattr(self.state, "metric", False)))
       if lines:
-        self.bounds = bounds
+        self.bounds, self.drawn = bounds, time.monotonic()
         draw(owner, self.seen, lines, bounds, FontRole)
 
-    def hit(self, x, y):
-      if self.bounds is None:
+    def touched(self, x, y):
+      if self.bounds is None or time.monotonic() - self.drawn > 1:      # not on the screen now: the touch isn't for us
         return False
       left, top, width, height = self.bounds
       edge = height * .35                        # a finger is wider than the card's rim
       return left - edge <= x < left + width + edge and top - edge <= y < top + height + edge
 
-    def tap(self):
+    def connect(self):
+      """Long before the first tap: what is sent right after opening gets lost."""
       if self.sock is None:
         from openpilot.cereal import messaging
         self.sock = messaging.pub_sock("sweetSpotTap")
+
+    def tap(self):
       self.sock.send(struct.pack("<Q", time.monotonic_ns()))
 
   return Card([(MANIFEST, {"id": "spot", "surface": "road", "title": "Sweet Spot", "position": settings.get("side", "right")})])
@@ -79,17 +82,28 @@ def listen(own, owner):
   if navigation is None or getattr(navigation, "sweet_spot", None) is own:
     return
   press, release, cancel = navigation.press, navigation.release, navigation.cancel
+  try:
+    own.connect()
+  except Exception:
+    own.broken = True
 
+  # These run inside StarPilot's own touch code, where an error would take the whole screen down. So none may get out.
   def pressed(x, y, state):
-    own.down = own.hit(x, y)
+    try:
+      own.down = not own.broken and bool(own.touched(x, y))
+    except Exception:
+      own.down, own.broken = False, True
     return True if own.down else press(x, y, state)
 
   def released(x, y, state):
     if not own.down:
       return release(x, y, state)
     own.down = False
-    if own.hit(x, y):
-      own.tap()
+    try:
+      if own.touched(x, y):
+        own.tap()
+    except Exception:
+      own.broken = True
     return None
 
   def cancelled():

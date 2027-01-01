@@ -5,11 +5,11 @@
     {
       "id": "sweet-spot",
       "name": "Sweet Spot",
-      "version": "0.2.0",
+      "version": "0.2.1",
       "author": "tsk-go",
       "experimental": true,
       "description": "Finds you a parking spot. Tap the card on the road screen, or use a steering wheel button you pick yourself, and it looks at the parked cars on both sides of the street, measures every gap, and tells you about one that fits your own car: tight, medium or large. You always park yourself.",
-      "notes": "0.2.0: start and stop the search with any steering wheel button StarPilot lets you assign. In Galaxy: Wheel Controls, Set up, pick 'Find a spot: start or stop', then give that Quick Select number to a button. New voice with a soft piano before and after. Tried on a PC only, not on a road yet. It can't read parking signs and can miss a hydrant, a driveway or a bus stop, so always check before you park. A tap, your button, Reverse or Park ends the search. 'Slow down while looking' changes driving and is off until you turn it on: it only ever lowers the speed StarPilot aims at, gently, to about 15 mph, and needs StarPilot to control the speed. No steering, no Panda firmware. No picture and no place is saved or sent.",
+      "notes": "0.2.1: fixes the comma's screen restarting at every touch, and the first tap on the card being missed. Start and stop the search with any steering wheel button StarPilot lets you assign. In Galaxy: Wheel Controls, Set up, pick 'Find a spot: start or stop', then give that Quick Select number to a button. New voice with a soft piano before and after. Tried on a PC only, not on a road yet. It can't read parking signs and can miss a hydrant, a driveway or a bus stop, so always check before you park. A tap, your button, Reverse or Park ends the search. 'Slow down while looking' changes driving and is off until you turn it on: it only ever lowers the speed StarPilot aims at, gently, to about 15 mph, and needs StarPilot to control the speed. No steering, no Panda firmware. No picture and no place is saved or sent.",
       "settings": [
         {
           "id": "voice",
@@ -111,8 +111,8 @@
       "files": [
         {
           "path": "extension/hooks.py",
-          "size": 8037,
-          "sha256": "6fe7d5f604493968fbbc9d295453dc61e337ea28542800c333193da73cfd9ca9"
+          "size": 8646,
+          "sha256": "438abd31873700192f85a193c148543736a22a8be828c4a74ff18e0947d10419"
         },
         {
           "path": "extension/large-left.wav",
