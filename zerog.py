@@ -336,7 +336,11 @@ def api(checkout, query=""):
     available = [kind for kind in KINDS if contract.get(needs.get(kind, "Extensions")) == 1]
     result = {"versions": contract, "templates": available, "bindings": bindings}
     if (path.parent / "software/zerog_plan.py").is_file():
-      result["categories"] = getattr(release_module(checkout, "software.zerog_plan"), "CATEGORIES", ())
+      plan = release_module(checkout, "software.zerog_plan")
+      result["categories"] = getattr(plan, "CATEGORIES", ())
+      result["level"] = getattr(plan, "FORMAT", None)
+      if hasattr(plan, "framework_version"):
+        result["zeroGVersion"] = plan.framework_version(contract)
     if ext:
       if contract.get("DriveEvents") == 1:
         result.update(driveEvents=ext.DRIVE_EVENTS, audioEvents=ext.AUDIO_EVENTS)
@@ -594,7 +598,12 @@ def preview(args, inline=False):
             continue
           if height <= 300 and surface == "home" and index:
             continue
-          x, y, w, h = layout(width, height, side, index, surface == "road")
+          if surface == "road" and view.keys() & {"shape", "size", "width", "height"}:
+            require(api(args.starpilot)["versions"].get("RoadCardSize") == 1, "Update StarPilot to preview custom road cards")
+            x, y, w, h = layout(width, height, side, index, road=True, view=view)
+            require(type(w) is int and type(h) is int and 24 <= w <= 476 and 24 <= h <= 240, "Invalid road card size")
+          else:
+            x, y, w, h = layout(width, height, side, index, surface == "road")
         color = view.get("accent", "#AB82FF")
         require(re.fullmatch(r"#[a-fA-F0-9]{6}", color), "Invalid accent")
         title = html.escape(view["title"][:24])
@@ -613,6 +622,13 @@ def preview(args, inline=False):
           if caption:
             body.append(f'<text x="21" y="{h-19}" font-size="15" fill="{color}">{html.escape(caption[:38])}</text>')
           body.append("</svg>")
+          continue
+        if surface == "road" and view.get("shape") == "round":
+          text = (str(raw) + view.get("unit", "") if raw != "" else view["title"])[:6]
+          body.extend([f'<svg x="{x}" y="{y}" width="{w}" height="{h}" viewBox="0 0 100 100">',
+                       f'<circle cx="50" cy="50" r="48" fill="#19182C" stroke="{color}" stroke-width="4"/>',
+                       f'<text x="50" y="50" text-anchor="middle" dominant-baseline="central" fill="white" '
+                       f'font-size="{19 if len(text) > 4 else 32}">{html.escape(text)}</text></svg>'])
           continue
         size = min(26, int(h * .30))
         body.extend([f'<svg x="{x}" y="{y}" width="{w}" height="{h}" fill="{color}">',

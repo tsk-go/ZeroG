@@ -49,13 +49,13 @@ def assets(folder):
 
 
 def edit_manifest(sdk, item, changes, drive_events=()):
-  fields = {"name", "version", "author", "discord", "issues", "description", "notes", "testedOn", "vehicles", "categories", "channel", "experimental"}
+  fields = {"name", "version", "minZeroG", "author", "discord", "issues", "description", "notes", "testedOn", "vehicles", "categories", "channel", "experimental"}
   sdk.require(isinstance(changes, dict) and changes.keys() <= fields | {"toggles", "service", "views"}, "Unsupported manifest change")
   for key in sorted(changes.keys() & fields):
     value = changes[key]
     expected = list if key in ("testedOn", "vehicles", "categories") else bool if key in ("experimental", "issues") else str
     sdk.require(type(value) is expected, "Check " + key)
-    if not value and key in ("testedOn", "vehicles", "categories", "channel", "notes", "discord", "issues"):
+    if not value and key in ("minZeroG", "testedOn", "vehicles", "categories", "channel", "notes", "discord", "issues"):
       item.pop(key, None)
     else:
       item[key] = value
@@ -89,8 +89,13 @@ def edit_manifest(sdk, item, changes, drive_events=()):
     service.update(config)
   for key, options in changes.get("views", {}).items():
     view = next(v for v in ext["views"] if v["id"] == key)
-    sdk.require(options.keys() <= {"title", "accent", "key", "chart", "unit", "text", "when"}, "Unknown view setting")
+    fields = {"title", "accent", "key", "chart", "unit", "text", "when"}
+    if view["surface"] == "road":
+      fields.update(("shape", "size", "width", "height"))
+    sdk.require(options.keys() <= fields, "Unknown view setting")
     for field, value in options.items():
+      if field in ("width", "height", "size") and value is not None:
+        sdk.require(type(value) is int and value > 0, "Enter a whole number of pixels")
       if value:
         view[field] = value
       else:

@@ -38,7 +38,7 @@ class DeveloperTools(unittest.TestCase):
     for version, expected in ((1, 7), (2, 11)):
       key = f"radar{version}"
       args = ["--radar-api", "2"] if version == 2 else []
-      self.run_tool("create", "--experimental", "true", key, "--kind", "radar", "--platform", "DODGE_INTREPID_2003", "--dashcam", *args)
+      self.run_tool("create", "--experimental", "true", key, "--kind", "radar", "--platform", "TEST_PLATFORM", "--dashcam", *args)
       source = (self.repo / "modules" / key / "files/radar.py").read_text()
       self.assertEqual("fingerprint" in source, version == 2)
       result = self.run_tool("test", key)
@@ -64,6 +64,50 @@ class DeveloperTools(unittest.TestCase):
     self.assertEqual(result["results"][2]["data"]["history"], [])
     self.run_tool("create", "--experimental", "true", "invalid", "--kind", "dashboard", "--signal", "vehicle.unknown", success=False)
     self.assertFalse((self.repo / "modules/invalid").exists())
+
+  def test_framework_version(self):
+    import studio
+    import zerog
+    current = self.run_tool("api")["zeroGVersion"]
+    self.assertRegex(current, r"^\d+\.\d+\.\d+$")
+    path = self.repo / "modules/dashboard/module.json"
+    item = json.loads(path.read_bytes())
+    self.run_tool("create", "--experimental", "true", "other", "--kind", "dashboard")
+    studio.edit_manifest(zerog, item, {"minZeroG": current})
+    path.write_text(json.dumps(item))
+    self.assertTrue(self.run_tool("test", "dashboard")["ok"])
+    catalog = json.loads(subprocess.check_output([sys.executable, "catalog.py", "--emit"], cwd=self.repo))
+    self.assertEqual([m["id"] for m in catalog["modules"]], ["other"])
+    self.assertEqual(catalog["editions"][0]["format"], 19)
+    self.assertEqual(catalog["editions"][0]["modules"][0]["minZeroG"], current)
+    for bad, expected in (("99.0.0", "Update StarPilot"), ("1.0", "minZeroG")):
+      studio.edit_manifest(zerog, item, {"minZeroG": bad})
+      path.write_text(json.dumps(item))
+      self.assertIn(expected, self.run_tool("test", "dashboard", success=False)["results"][0]["error"])
+    studio.edit_manifest(zerog, item, {"minZeroG": ""})
+    self.assertNotIn("minZeroG", item)
+
+  def test_road_card_geometry_and_minimum_level(self):
+    import studio
+    import zerog
+    self.assertGreaterEqual(self.run_tool("api")["level"], 18)
+    self.run_tool("create", "--experimental", "true", "mixed", "--kind", "widget", "--with", "road")
+    path = self.repo / "modules/mixed/module.json"
+    item = json.loads(path.read_bytes())
+    studio.edit_manifest(zerog, item, {"views": {"road": {"shape": "round", "size": 54, "text": "On"}}})
+    path.write_text(json.dumps(item))
+    self.assertTrue(self.run_tool("test", "mixed")["ok"])
+    frames = self.run_tool("preview", "mixed")["previews"]
+    self.assertIn('width="54" height="54"', (self.repo / next(f for f in frames if f.endswith("C4.svg"))).read_text())
+    catalog = json.loads(subprocess.check_output([sys.executable, "catalog.py", "--emit"], cwd=self.repo))
+    self.assertLess(catalog["format"], 18)
+    self.assertEqual(catalog["editions"][0]["format"], 18)
+    studio.edit_manifest(zerog, item, {"views": {"road": {"shape": None, "size": None, "width": 150, "height": 48}}})
+    path.write_text(json.dumps(item))
+    self.assertTrue(self.run_tool("test", "mixed")["ok"])
+    item["minZeroG"] = 19
+    path.write_text(json.dumps(item))
+    self.assertIn("minZeroG", self.run_tool("test", "mixed", success=False)["results"][0]["error"])
 
   def test_shortcuts_are_a_separate_edition(self):
     import studio

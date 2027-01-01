@@ -58,6 +58,14 @@ When you're ready to publish, **Checks & upload → Build catalog** checks the w
 
 Use the [branch importer](#my-code-is-already-in-a-branch) for an existing System change. Studio won't pick a branch or publish anything for you.
 
+### Does everyone need the latest StarPilot?
+
+Open **Galaxy → ZeroG** to see the version on your comma. **Sources** shows it alongside your StarPilot version. Studio shows the version from your checkout under **API explorer**. From a terminal, look for `zeroGVersion` in `python3 zerog.py api`.
+
+Leave **Minimum ZeroG version** blank unless your module needs a particular release. For example, if you need a fix that shipped in ZeroG v1.0.0, enter `1.0.0` in Studio or put `"minZeroG": "1.0.0"` at the top of `module.json`. Anyone on an older version will need to update StarPilot first. Run `python3 catalog.py` as usual.
+
+The catalog already groups packages by the features they need. Required hooks still have to exist. Keep `version` for your package and `testedOn` for the StarPilot releases you tried.
+
 ### Where should people report bugs?
 
 Turn on **Issues** in your GitHub or GitLab repo. That’s it. When someone taps **Report a problem** in **Galaxy → ZeroG → Installed**, they’ll see your issue tracker. They can check for an existing report before opening another one. You don’t need to publish a Discord username or add anything to your manifest.
@@ -106,6 +114,8 @@ Open `files/extension/service.py` in the dashboard starter. Change the values it
 - `key` displays a value from the service. `unit` goes after it. `chart` draws a list of up to 64 numbers.
 - `open` links to another view ID in your module. Give the second view a `page` value to keep it off the main list. `action` sends the name of a button press to your service while parked.
 - `home` is the comma's Home screen. It supports `orbit`, `pulse` and `sweep` animations. On the smaller screen, tap to step through multiple cards. `road` is a static card that yields to alerts. Check it with your usual layout.
+- In **Manifest → Display cards**, choose **Round** and set the diameter, or give a rectangle a width and height. On a `road` view, use `"shape": "round", "size": 54` for a 54 px circle. It shows the value or falls back to the title. Keep it short. Diameter is 24–240 px. Rectangle defaults accept `width` from 64–476 and `height` from 24–240. Use whole pixels. Omit the dimensions for device defaults.
+- Studio offers custom shapes and dimensions when the checkout supports them. Existing cards can be resized without a package update. Pick the card in **Colors & Layout**. Big, Small and StarPort save separate positions and sizes. Check **Show on StarPort** in its layout to put the card on the car screen. The `galaxy.starport` surface is for the settings page.
 - `when` is the ID of a toggle in your module's settings. If someone wants the chart but doesn't want the card on Home, let them turn off just the card.
 
 You can put an `extension` next to an existing `port` in the same manifest. Keep its files under `files/extension/`. They don't replace release files. The [field reference](ZEROG_AGENT.md#extensions-api-1) covers events, access declarations, storage, libraries and limits.
@@ -273,7 +283,7 @@ For a public repo, open your module and tap **Share package**. The other person 
 ## What else can I put in files/?
 
 - **A theme.** Copy [theme.json](modules/starboard/files/theme.json). Try changing the text color first. Colors are `#RRGGBBAA`. The last two digits are opacity. Check both `compact` and `large`. If you want a sticker, add a transparent 768 × 256 RGBA PNG named `sticker.png` next to it.
-- **Pictures.** Put a JPG or PNG in `files/pictures/` and add `"pictures": ["pictures/intrepid.jpg"]` to `module.json`. You can also use `["sticker.png"]`. Keep each preview under 1 MiB.
+- **Pictures.** Put a JPG or PNG in `files/pictures/` and add `"pictures": ["pictures/preview.jpg"]` to `module.json`. You can also use `["sticker.png"]`. Keep each preview under 1 MiB.
 - **A vehicle restriction.** Set `"vehicles"` to a list of exact StarPilot platform IDs. Leave it out if the module works on everything. Don't use the marketing name here.
 
 Keep separate things separate. Somebody might actually like your theme and hate your sound. Give them two folders and let them pick. StarBoard themes can layer over each other. Two sounds can’t both own the engage clip.
@@ -463,7 +473,7 @@ Each part has its own switch. The starter measures its own timing so you can che
 - `intervalMs` defaults to 1000. You can request 10 through 60000 ms. Missed intervals are skipped. For vehicle data, declare `vehicle` and read a timestamped stream without blocking. Check validity and age. A 10 ms timer doesn't guarantee 100 fresh frames a second. For example, create `messaging.sub_sock("carState", conflate=True)` once, keep it on the context and call `messaging.recv_one_or_none(sock)` each step. Skip the step if there’s no new message.
 - A worker can stop between any two instructions. Save progress as you go. Use `context.state` and `context.save()` for a small checkpoint. Call `context.snapshots.publish("samples", data)` with bytes for a completed batch. The other worker calls `context.snapshots.read("samples")`. It gets the last complete batch or `None`. This is a single file per name. Publishing again replaces it.
 - Each module can declare eight outputs, up to 4 MiB apiece, with one writer each. They're stored separately for each source, module ID and package manifest. Expect a clean start on a new package version. Leave the installed files alone.
-- There's room for six enabled services and workers combined across all modules. Keep each process under 96 MiB peak memory and 10% of one CPU over a ten-second window. A two-second timeout stops unresponsive workers. Split expensive work across parked steps or train on your computer.
+- There's room for six enabled services and workers combined across all modules. Keep each process under 96 MiB peak memory and 10% of one CPU over a ten-second window. A new process gets eight seconds for its first reply, including imports. Later replies and individual worker steps have a two-second limit. If a worker stops, connect directly to Galaxy and open **ZeroG → Installed → your module → Module activity**. The last six lines of standard error can appear there, up to 512 characters. Keep passwords and private data out of your logs. Split expensive work across parked steps or train on your computer.
 
 ### How does my controller get the result?
 
@@ -558,16 +568,14 @@ You still need to [try it on the comma](#will-it-work-with-other-modules). A pac
 
 ## What about an actual port or a Panda change?
 
-Use the exporter from your StarPilot checkout. Give it the commit you started from and the commit with your changes. Use a new output folder. If the Intrepid port was the last commit and the destination folder was empty, you would run
+Use the exporter from your StarPilot checkout. Give it the commit you started from and the commit with your changes. If the last commit contains the whole port, use the commands below. Replace `MODULE_ID` with your package ID and start with an empty folder.
 
 ```sh
-python3 openpilot/starpilot/galaxy/zerog_source.py export HEAD^ HEAD ../ZeroG/modules/dodge-intrepid --experimental true
-python3 openpilot/starpilot/galaxy/zerog_source.py compose HEAD^ ../ZeroG/modules/dodge-intrepid --output review.patch
+python3 openpilot/starpilot/galaxy/zerog_source.py export HEAD^ HEAD ../ZeroG/modules/MODULE_ID --experimental true
+python3 openpilot/starpilot/galaxy/zerog_source.py compose HEAD^ ../ZeroG/modules/MODULE_ID --output review.patch
 ```
 
 The exporter mirrors your changed files under `files/`, records deletions and saves the exact StarPilot base in `module.json`. Read the patch. Fill in what the port does, which cars you've actually tested and what still doesn't work. Then rebuild your catalog like you did for the sound.
-
-[The Intrepid](modules/dodge-intrepid) is a working example of a native port. Look in `files/opendbc_repo/opendbc/car/`. It registers its own platform and loads a vehicle interface. It still only runs in Dashcam Mode.
 
 ### Why does mine say Track compatibility?
 
@@ -577,7 +585,7 @@ If you want to install it from your own repo, open `module.json`. Keep the `base
 
 | Field | What goes there |
 | --- | --- |
-| `platforms` | A list of the exact platform IDs your interface registers. On the Intrepid that's `DODGE_INTREPID_2003`. |
+| `platforms` | A list of the exact platform IDs your interface registers. |
 | `dashcam` | `true` if every interface in the list runs in Dashcam Mode. The installer checks each one. |
 | `firmware` | Use `{}` if the car runs on the Panda firmware that ships with StarPilot. Otherwise put the build results here. |
 

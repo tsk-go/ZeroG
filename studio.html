@@ -187,6 +187,7 @@ canvas.pose{width:100%;height:auto;border-radius:10px;display:block;margin:8px 0
         <label class="span">Description<textarea name="description" rows="2" required maxlength="600"></textarea></label>
         <label>Version<input name="version" required placeholder="0.1.0" maxlength="48"></label>
         <label>Channel<select name="channel"><option value="">Automatic</option><option value="stable">Stable</option><option value="beta">Beta</option></select></label>
+        <label>Minimum ZeroG version<input name="minZeroG" placeholder="Optional, e.g. 1.0.0"></label>
         <label>Tested on<input name="testedOn" placeholder="7.1.5, 7.1.6"></label>
         <label>Vehicle IDs<input name="vehicles" placeholder="All vehicles"></label>
         <label class="span">Release notes<textarea name="notes" rows="2" maxlength="1200" placeholder="What changed?"></textarea></label>
@@ -603,7 +604,7 @@ function field(obj,key,type="text",options=[]) {
 }
 function changes() {
   const patch={}
-  for(const name of ["name","author","discord","version","description","vehicles","testedOn","channel","notes","experimental"]) {
+  for(const name of ["name","author","discord","version","minZeroG","description","vehicles","testedOn","channel","notes","experimental"]) {
     const input=form.elements.namedItem(name)
     if(!input.dataset.edited)continue
     let value=input.value.trim()
@@ -642,7 +643,8 @@ function drawManifest() {
   for(const input of form.querySelectorAll("[name]")) {
     delete input.dataset.edited
     const v=item[input.name]
-    if(input.name==="experimental")input.value=typeof v==="boolean"?String(v):""
+    if(input.name==="minZeroG" && typeof v==="number")input.value=""
+    else if(input.name==="experimental")input.value=typeof v==="boolean"?String(v):""
     else input.value=Array.isArray(v)?v.join(", "):v??""
   }
   dirty=false
@@ -736,6 +738,28 @@ function drawManifest() {
     for(const [name,title] of Object.entries({title:"Title",accent:"Accent",key:"Value key",chart:"Chart key",unit:"Unit",text:"Fallback text"}))
       row.append(line(title,field(v,name,name==="accent"?"color":"text")))
     row.append(line("Show when",field(v,"when","select",["",...draft.toggles.map(t=>t.id)])))
+    if(v.surface==="road" && workspace.api.versions.RoadCardSize===1) {
+      const shape=field(v,"shape","select",["","round"])
+      shape.options[0].textContent="Rectangle"
+      shape.options[1].textContent="Round"
+      shape.value=v.shape==="round"?"round":""
+      const dimensions=el("div","","fields")
+      function drawSize(){
+        dimensions.replaceChildren()
+        const keys=v.shape==="round"?[["size","Diameter",24,240]]:[["width","Width",64,476],["height","Height",24,240]]
+        for(const [key,name,min,max] of keys) {
+          const input=field(v,key,"number")
+          Object.assign(input,{min,max,step:1,placeholder:"Auto"})
+          dimensions.append(line(name+" (px)",input))
+        }
+      }
+      shape.addEventListener("input",()=>{
+        for(const k of shape.value==="round"?["width","height"]:["size"])if(k in v)v[k]=null
+        drawSize()
+      })
+      drawSize()
+      row.append(line("Shape",shape),dimensions)
+    }
     views.append(extra(v.title+" · "+v.surface+" / "+v.id,row))
   }
   const switches=$("switches")
@@ -839,10 +863,11 @@ function integrations(contract) {
     row.append(head,buttons)
     api.append(row)
   }
+  if(contract.zeroGVersion)api.append(el("h3","ZeroG v"+contract.zeroGVersion))
   api.append(el("h3","Named hooks"))
   for(const [key,target] of Object.entries(contract.bindings||{}))api.append(hookRow(key,target))
   for(const k of ["surfaces","events","access","versions"]) {
-    const value=contract[k] || []
+    const value=k==="versions"?Object.fromEntries(Object.entries(contract.versions).filter(([key])=>!["Level","VersionMajor","VersionMinor","VersionPatch"].includes(key))):contract[k] || []
     api.append(el("h3",k),chips(Array.isArray(value)?value:Object.keys(value).map(n=>k==="versions"?n+" "+value[n]:n)))
   }
 }
