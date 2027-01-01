@@ -1,19 +1,25 @@
-# Firestar’s Workshop
+# Deja Vu: Boss Fight
 
-This is the example repo that comes with ZeroG. If you removed it, go to **Galaxy → ZeroG → Sources**, pick **GitHub** and enter `firestar5683/ZeroG`.
+A module for [StarPilot](https://github.com/StarPilotHQ/StarPilot) with ZeroG. In Galaxy, while parked: **ZeroG > Sources**, GitHub, `tsk-go/ZeroG@deja-vu`.
 
-[**Make your own module**](HOWTO.md) · [Instructions for your AI agent](ZEROG_AGENT.md)
+![Deja Vu: Boss Fight](modules/deja-vu/files/pictures/1-cover.png)
 
-| Module | What you're getting |
-| --- | --- |
-| [StarBoard](modules/starboard) | Six styles for the onroad screen and Galaxy. To mix panels, road colors and widgets, open **Installed** and tap **Settings** on StarBoard. |
-| [Sad Trombone](modules/sad-trombone) | Plays a sad trombone when you engage. Works with or without StarBoard. |
-| [Dodge Intrepid Port](modules/dodge-intrepid) | Install it and restart to add a 2003 Dodge Intrepid to the vehicle list. Yes, you can select it. No, it won't drive a Dodge Intrepid. Dashcam Mode only. Switch back to Auto before removing it. |
+Your comma remembers every place where you had to take over and turns it into a boss with three hearts. Each drive StarPilot gets past one by itself is a hit. Three hits and it's beaten. If you ever have to take over there again, it comes back.
 
-## ZeroG Studio
+- It only watches. No steering, no pedals, no Konik, no Panda firmware.
+- Taking over is always right: it counts as a save for you, and nothing shows up while you are busy.
+- Places stay on your comma. Galaxy and the screen only get names, hearts and distances.
+- The card stands still and makes room for alerts, blinkers and your own widgets.
+- Settings: card, side, sounds, silly names, Home screen card.
 
-From this folder, run `python3 zerog.py studio --starpilot ../StarPilot` and open the local link. Use the path to a StarPilot checkout you trust.
+It works while StarPilot is engaged. ZeroG doesn't tell modules about Always On Lateral or the blinkers yet, so those takeovers are missed.
 
-Try **API explorer → carState → vEgo** to build a dashboard. Studio generates the Python service and manifest. Use **Replay** to feed it sample data and **Manifest** to edit the listing and cards. [See how to preview it, check other releases and try it on your comma](HOWTO.md#zerog-studio).
+![Meet your bosses](modules/deja-vu/files/pictures/3-bosses.png)
 
-[Make your own StarBoard theme](HOWTO.md#make-a-starboard-theme)
+Experimental. Tried on recorded drives, not on the road yet.
+
+## For developers
+
+`sounds.py` makes the sounds, `art/pictures.py` draws the logo, the pictures and the bosses. `python3 -m pytest tests/test_deja_vu.py` plays the game on made-up drives. Run `python3 catalog.py` after every change.
+
+Every module here has its own branch. The tools and guides come from [firestar5683/ZeroG](https://github.com/firestar5683/ZeroG).

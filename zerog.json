@@ -1,435 +1,250 @@
 {
-  "format": 1,
-  "name": "Firestar’s Workshop",
+  "format": 10,
+  "name": "Deja Vu by tsk-go",
   "modules": [
     {
-      "id": "dodge-intrepid",
-      "name": "Dodge Intrepid Port",
-      "author": "firestar5683",
-      "version": "1.0.0",
-      "description": "2003 Dodge Intrepid · LH platform. A native example port for the SE, ES and SXT. Dashcam Mode only.",
-      "notes": "Install while parked and restart. Pick Dodge Intrepid 2003 in Vehicle Settings and restart again. No steering, cruise or automatic detection. Return to Auto before disabling.",
-      "pictures": [
-        "pictures/intrepid.jpg"
+      "id": "deja-vu",
+      "name": "Deja Vu: Boss Fight",
+      "version": "0.2.1",
+      "author": "tsk-go",
+      "experimental": true,
+      "description": "Every place where you had to take over becomes a boss with three hearts. Meet Rim Reaper, Count Leftula and friends. Each drive StarPilot gets past one without your help is a hit. Three hits and it's beaten. If you ever have to take over there again, it comes back.",
+      "notes": "0.2.1: a calmer page in Galaxy, five cards instead of eleven. For all vehicles. It only watches: no steering, no pedals, no Konik, no Panda firmware. Places stay on your comma. Taking over is always right, it counts as a save for you. Works while StarPilot is engaged. ZeroG doesn't tell modules about Always On Lateral or the blinkers yet, so those takeovers are missed.",
+      "settings": [
+        {
+          "id": "card",
+          "type": "toggle",
+          "label": "Boss card while driving",
+          "description": "A small card when a boss is close. It stands still and makes room for alerts.",
+          "default": true
+        },
+        {
+          "id": "side",
+          "type": "select",
+          "label": "Card side",
+          "choices": [
+            "left",
+            "right"
+          ],
+          "default": "left"
+        },
+        {
+          "id": "sounds",
+          "type": "toggle",
+          "label": "Sounds",
+          "description": "A short sound when a boss is near, hit or beaten.",
+          "default": true
+        },
+        {
+          "id": "names",
+          "type": "toggle",
+          "label": "Silly names",
+          "description": "Off: Left turn 1, Curve 2 and so on.",
+          "default": true
+        },
+        {
+          "id": "home",
+          "type": "toggle",
+          "label": "Card on the comma's Home screen",
+          "default": true
+        }
       ],
-      "base": "375657d241cef13a252b1140813d8e6ef3f78512",
-      "requires": {
-        "opendbc_repo/opendbc/car/values.py": "23ddf2a50b4001da0a49f5fc421a8192449a136e",
-        "opendbc_repo/opendbc/car/torque_data/substitute.toml": "e5bf2d33ed497b39383213aa35a86ab208701fd7"
+      "pictures": [
+        "pictures/1-cover.png",
+        "pictures/2-road.png",
+        "pictures/3-bosses.png",
+        "pictures/4-rules.png"
+      ],
+      "port": {
+        "platforms": [],
+        "dashcam": false,
+        "firmware": {},
+        "extension": {
+          "version": 1,
+          "access": [
+            "python",
+            "display",
+            "storage",
+            "audio",
+            "vehicle",
+            "location",
+            "actions"
+          ],
+          "service": {
+            "events": [
+              "startup",
+              "tick",
+              "controls",
+              "vehicle",
+              "location",
+              "externalgps",
+              "onroad",
+              "offroad",
+              "action"
+            ],
+            "period": 1,
+            "mode": "always"
+          },
+          "bindings": {
+            "road.render": {
+              "handler": "boss",
+              "when": "card"
+            }
+          },
+          "views": [
+            {
+              "id": "home",
+              "surface": "home",
+              "title": "Deja Vu",
+              "key": "home",
+              "accent": "#FF9A55",
+              "font": "bold",
+              "when": "home",
+              "image": "extension/logo.png"
+            },
+            {
+              "id": "top",
+              "surface": "galaxy",
+              "title": "Most wanted",
+              "text": "The place where you had to take over the most.",
+              "key": "top",
+              "style": "hero",
+              "open": "list",
+              "accent": "#FF8A4C"
+            },
+            {
+              "id": "alive",
+              "surface": "galaxy",
+              "title": "Bosses left",
+              "key": "alive",
+              "accent": "#FF8A4C"
+            },
+            {
+              "id": "beaten",
+              "surface": "galaxy",
+              "title": "Beaten",
+              "key": "beaten",
+              "accent": "#2E9E6B"
+            },
+            {
+              "id": "you",
+              "surface": "galaxy",
+              "title": "Your saves",
+              "key": "you",
+              "accent": "#7A4DE0"
+            },
+            {
+              "id": "pilot",
+              "surface": "galaxy",
+              "title": "StarPilot hits",
+              "key": "pilot",
+              "accent": "#7A4DE0"
+            },
+            {
+              "id": "list",
+              "surface": "galaxy",
+              "title": "All bosses",
+              "text": "Not a real one? Forget takes the first one off the list. Open shows the beaten ones.",
+              "key": "list",
+              "page": "list",
+              "action": "forget",
+              "open": "trophies",
+              "accent": "#FF8A4C"
+            },
+            {
+              "id": "trophies",
+              "surface": "galaxy",
+              "title": "Beaten bosses",
+              "text": "Places StarPilot gets past by itself now. Open lets you start over.",
+              "key": "trophies",
+              "page": "trophies",
+              "open": "reset",
+              "accent": "#2E9E6B"
+            },
+            {
+              "id": "reset",
+              "surface": "galaxy",
+              "title": "Start over",
+              "text": "Forgets every boss, the beaten ones and the score.",
+              "page": "reset",
+              "action": "reset",
+              "accent": "#FF8A4C"
+            }
+          ]
+        }
       },
       "files": [
         {
-          "path": "opendbc_repo/opendbc/car/dodge/interface.py",
-          "size": 386,
-          "sha256": "60daa331b69ca3a7d8ab0b4f5eb46fb91fa1aae85b49c38881305fece1741d08"
+          "path": "extension/back.wav",
+          "size": 78764,
+          "sha256": "a88224e383a09babb0043d23454b4d890e9cba22b6c79e6a400a2dd511ef7bb4"
         },
         {
-          "path": "opendbc_repo/opendbc/car/dodge/values.py",
-          "size": 382,
-          "sha256": "1eb0192a7d344871309fa796b3b656cf64294b936a00945c960ddb4df5c1597c"
+          "path": "extension/beaten.wav",
+          "size": 102764,
+          "sha256": "cb69831e74bcd40c8288bb24cdacb4bb41c9554300a1d39a308f253340310155"
         },
         {
-          "path": "opendbc_repo/opendbc/car/torque_data/substitute.toml",
-          "size": 5553,
-          "sha256": "1225ea35ddbf71b358f31dc38c555df28ae5912188a8ca2a9ce1d271885e1002"
+          "path": "extension/bosses.png",
+          "size": 107755,
+          "sha256": "6b3504015b4db5ff1609b0e8e8557ea9baaa3fd24b9ec097ad3b751d2af1d125"
         },
         {
-          "path": "opendbc_repo/opendbc/car/values.py",
-          "size": 1357,
-          "sha256": "dbe68125c50117bbf883b48bac86c0b832cc93c59f5d65a4fe2983cd81bd1124"
+          "path": "extension/hit.wav",
+          "size": 25964,
+          "sha256": "a21f1e41ca9def7b2e39bce5e9fc13b342eaa6d2cbdb8797bb33d54fc542c13c"
         },
         {
-          "path": "pictures/intrepid.jpg",
-          "size": 74111,
-          "sha256": "14bc7266787cd8908631612e4229515e6c944ca4e666358e8053b0f6c591a17f"
-        }
-      ]
-    },
-    {
-      "id": "sad-trombone",
-      "name": "Sad Trombone",
-      "version": "1.0.2",
-      "author": "firestar5683",
-      "description": "Keep your current theme. Add one profoundly disappointed trombone.",
-      "notes": "Louder engage chime. All other sounds stay the same.",
-      "files": [
+          "path": "extension/hooks.py",
+          "size": 4520,
+          "sha256": "3c76e6ce9478151884c7f2254343d5297f5d81669e072d9a90b4b57d5336f86e"
+        },
         {
-          "path": "engage.wav",
-          "size": 201678,
-          "sha256": "a64b0e199b5070d5a73cdf510c2141ef4f2d3e9d79466aeb909fe89af2708412"
-        }
-      ]
-    },
-    {
-      "id": "starboard",
-      "name": "StarBoard",
-      "version": "1.0.0",
-      "author": "firestar5683",
-      "description": "Pick a style for your onroad screen, or mix the road from one with the widgets from another. Your layout stays right where you left it.",
-      "notes": "Open Galaxy → Settings → ZeroG to mix styles. Turn it off to get your colors back.",
-      "starboard": {
-        "version": 1,
-        "styles": [
-          {
-            "name": "Nebula",
-            "palette": {
-              "cardFill": "#19132BED",
-              "cardBorder": "#C1A0FFCB",
-              "text": "#F7F2FFFF"
-            },
-            "roadColors": {
-              "large": {
-                "path": "#A683FFFF",
-                "pathEdge": "#E7DAFFFF",
-                "laneLines": "#F5F1FFFF",
-                "pathMode": "color"
-              },
-              "compact": {
-                "path": "#A683FFFF",
-                "pathEdge": "#E7DAFFFF",
-                "laneLines": "#F5F1FFFF",
-                "pathMode": "color"
-              }
-            },
-            "widgetColors": {
-              "large": {
-                "weather": {
-                  "cardFill": "#19132BED",
-                  "cardBorder": "#C1A0FFCB",
-                  "text": "#F7F2FFFF"
-                },
-                "cruise_limits": {
-                  "cardFill": "#19132BED",
-                  "cardBorder": "#C1A0FFCB",
-                  "text": "#F7F2FFFF"
-                },
-                "current_speed": {
-                  "text": "#C1A0FFFF"
-                },
-                "clock": {
-                  "text": "#C1A0FFFF"
-                }
-              },
-              "compact": {
-                "weather": {
-                  "cardFill": "#19132BED",
-                  "cardBorder": "#C1A0FFCB",
-                  "text": "#F7F2FFFF"
-                },
-                "max_speed": {
-                  "text": "#C1A0FFFF"
-                },
-                "clock": {
-                  "text": "#C1A0FFFF"
-                }
-              }
-            }
-          },
-          {
-            "name": "Aurora",
-            "palette": {
-              "cardFill": "#072B31ED",
-              "cardBorder": "#56F3D3CB",
-              "text": "#E4FFFDFF"
-            },
-            "roadColors": {
-              "large": {
-                "path": "#16D4AAFF",
-                "pathEdge": "#A2FFEEFF",
-                "laneLines": "#CFFFF3FF",
-                "pathMode": "color"
-              },
-              "compact": {
-                "path": "#16D4AAFF",
-                "pathEdge": "#A2FFEEFF",
-                "laneLines": "#CFFFF3FF",
-                "pathMode": "color"
-              }
-            },
-            "widgetColors": {
-              "large": {
-                "weather": {
-                  "cardFill": "#072B31ED",
-                  "cardBorder": "#56F3D3CB",
-                  "text": "#E4FFFDFF"
-                },
-                "cruise_limits": {
-                  "cardFill": "#072B31ED",
-                  "cardBorder": "#56F3D3CB",
-                  "text": "#E4FFFDFF"
-                },
-                "current_speed": {
-                  "text": "#56F3D3FF"
-                },
-                "clock": {
-                  "text": "#56F3D3FF"
-                }
-              },
-              "compact": {
-                "weather": {
-                  "cardFill": "#072B31ED",
-                  "cardBorder": "#56F3D3CB",
-                  "text": "#E4FFFDFF"
-                },
-                "max_speed": {
-                  "text": "#56F3D3FF"
-                },
-                "clock": {
-                  "text": "#56F3D3FF"
-                }
-              }
-            }
-          },
-          {
-            "name": "Solar",
-            "palette": {
-              "cardFill": "#301E17ED",
-              "cardBorder": "#FFBC72CB",
-              "text": "#FFF5DDFF"
-            },
-            "roadColors": {
-              "large": {
-                "path": "#FFA556FF",
-                "pathEdge": "#FFE3A3FF",
-                "laneLines": "#FFF2D0FF",
-                "pathMode": "color"
-              },
-              "compact": {
-                "path": "#FFA556FF",
-                "pathEdge": "#FFE3A3FF",
-                "laneLines": "#FFF2D0FF",
-                "pathMode": "color"
-              }
-            },
-            "widgetColors": {
-              "large": {
-                "weather": {
-                  "cardFill": "#301E17ED",
-                  "cardBorder": "#FFBC72CB",
-                  "text": "#FFF5DDFF"
-                },
-                "cruise_limits": {
-                  "cardFill": "#301E17ED",
-                  "cardBorder": "#FFBC72CB",
-                  "text": "#FFF5DDFF"
-                },
-                "current_speed": {
-                  "text": "#FFBC72FF"
-                },
-                "clock": {
-                  "text": "#FFBC72FF"
-                }
-              },
-              "compact": {
-                "weather": {
-                  "cardFill": "#301E17ED",
-                  "cardBorder": "#FFBC72CB",
-                  "text": "#FFF5DDFF"
-                },
-                "max_speed": {
-                  "text": "#FFBC72FF"
-                },
-                "clock": {
-                  "text": "#FFBC72FF"
-                }
-              }
-            }
-          },
-          {
-            "name": "Glacier",
-            "palette": {
-              "cardFill": "#0C203BED",
-              "cardBorder": "#78C8FFCB",
-              "text": "#EDF9FFFF"
-            },
-            "roadColors": {
-              "large": {
-                "path": "#4CABFFFF",
-                "pathEdge": "#BFEAFFFF",
-                "laneLines": "#EDF8FFFF",
-                "pathMode": "color"
-              },
-              "compact": {
-                "path": "#4CABFFFF",
-                "pathEdge": "#BFEAFFFF",
-                "laneLines": "#EDF8FFFF",
-                "pathMode": "color"
-              }
-            },
-            "widgetColors": {
-              "large": {
-                "weather": {
-                  "cardFill": "#0C203BED",
-                  "cardBorder": "#78C8FFCB",
-                  "text": "#EDF9FFFF"
-                },
-                "cruise_limits": {
-                  "cardFill": "#0C203BED",
-                  "cardBorder": "#78C8FFCB",
-                  "text": "#EDF9FFFF"
-                },
-                "current_speed": {
-                  "text": "#78C8FFFF"
-                },
-                "clock": {
-                  "text": "#78C8FFFF"
-                }
-              },
-              "compact": {
-                "weather": {
-                  "cardFill": "#0C203BED",
-                  "cardBorder": "#78C8FFCB",
-                  "text": "#EDF9FFFF"
-                },
-                "max_speed": {
-                  "text": "#78C8FFFF"
-                },
-                "clock": {
-                  "text": "#78C8FFFF"
-                }
-              }
-            }
-          },
-          {
-            "name": "Rose",
-            "palette": {
-              "cardFill": "#35172AED",
-              "cardBorder": "#FF96B8CB",
-              "text": "#FFF1F8FF"
-            },
-            "roadColors": {
-              "large": {
-                "path": "#F46DA4FF",
-                "pathEdge": "#FFD4E5FF",
-                "laneLines": "#FFF0F6FF",
-                "pathMode": "color"
-              },
-              "compact": {
-                "path": "#F46DA4FF",
-                "pathEdge": "#FFD4E5FF",
-                "laneLines": "#FFF0F6FF",
-                "pathMode": "color"
-              }
-            },
-            "widgetColors": {
-              "large": {
-                "weather": {
-                  "cardFill": "#35172AED",
-                  "cardBorder": "#FF96B8CB",
-                  "text": "#FFF1F8FF"
-                },
-                "cruise_limits": {
-                  "cardFill": "#35172AED",
-                  "cardBorder": "#FF96B8CB",
-                  "text": "#FFF1F8FF"
-                },
-                "current_speed": {
-                  "text": "#FF96B8FF"
-                },
-                "clock": {
-                  "text": "#FF96B8FF"
-                }
-              },
-              "compact": {
-                "weather": {
-                  "cardFill": "#35172AED",
-                  "cardBorder": "#FF96B8CB",
-                  "text": "#FFF1F8FF"
-                },
-                "max_speed": {
-                  "text": "#FF96B8FF"
-                },
-                "clock": {
-                  "text": "#FF96B8FF"
-                }
-              }
-            }
-          },
-          {
-            "name": "Lunar",
-            "palette": {
-              "cardFill": "#111316ED",
-              "cardBorder": "#D4DAE1CB",
-              "text": "#FFFFFFFF"
-            },
-            "roadColors": {
-              "large": {
-                "path": "#B2BCCAFF",
-                "pathEdge": "#F6FCFFFF",
-                "laneLines": "#E0E6EFFF",
-                "pathMode": "color"
-              },
-              "compact": {
-                "path": "#B2BCCAFF",
-                "pathEdge": "#F6FCFFFF",
-                "laneLines": "#E0E6EFFF",
-                "pathMode": "color"
-              }
-            },
-            "widgetColors": {
-              "large": {
-                "weather": {
-                  "cardFill": "#111316ED",
-                  "cardBorder": "#D4DAE1CB",
-                  "text": "#FFFFFFFF"
-                },
-                "cruise_limits": {
-                  "cardFill": "#111316ED",
-                  "cardBorder": "#D4DAE1CB",
-                  "text": "#FFFFFFFF"
-                },
-                "current_speed": {
-                  "text": "#D4DAE1FF"
-                },
-                "clock": {
-                  "text": "#D4DAE1FF"
-                }
-              },
-              "compact": {
-                "weather": {
-                  "cardFill": "#111316ED",
-                  "cardBorder": "#D4DAE1CB",
-                  "text": "#FFFFFFFF"
-                },
-                "max_speed": {
-                  "text": "#D4DAE1FF"
-                },
-                "clock": {
-                  "text": "#D4DAE1FF"
-                }
-              }
-            }
-          }
-        ]
-      },
-      "files": [
+          "path": "extension/logo.png",
+          "size": 13178,
+          "sha256": "dfd3656c406619fdf0b1e761438276346c1cf3ee25473fb3788af1279c682d6c"
+        },
         {
-          "path": "theme.json",
-          "size": 1081,
-          "sha256": "92f8a76c0ff5b5f2a410e3df6dc1204b42e49a6958fa94c5c9454ed2e255d175"
+          "path": "extension/near.wav",
+          "size": 55724,
+          "sha256": "a6c3c4e04b6849d423fb3cd2efb9e9b47e3d61bc664ace22ca7dd30ded8d8a8e"
+        },
+        {
+          "path": "extension/new.wav",
+          "size": 36524,
+          "sha256": "bca1418cda5771cecc6a45556f98c395ddf3e5d4a6a509f4fadb61d64d13f1e2"
+        },
+        {
+          "path": "extension/save.wav",
+          "size": 47082,
+          "sha256": "972433e29fbc3de07a65e50793493073675862bc3554e63b522082814afa0869"
+        },
+        {
+          "path": "extension/service.py",
+          "size": 14374,
+          "sha256": "eba4285a83ce4b0c933774cba61aa979d02ee105c876026cf63447eacc4d97e0"
+        },
+        {
+          "path": "pictures/1-cover.png",
+          "size": 154752,
+          "sha256": "7349e087a948950bfb71a452a449e37df72001238157a2c3179218b0c075b405"
+        },
+        {
+          "path": "pictures/2-road.png",
+          "size": 115782,
+          "sha256": "0082663c8708d3b9799f61839524db55f62a9d0102601f9ff2b9bf60b10d7d6c"
+        },
+        {
+          "path": "pictures/3-bosses.png",
+          "size": 202539,
+          "sha256": "e71658c1fafc7496b08e3db3917d5a787ab054077a56bb01b6adab33447f45ee"
+        },
+        {
+          "path": "pictures/4-rules.png",
+          "size": 168487,
+          "sha256": "f403f50cc0357a511f17af40ec9a72594d422bc150ac614875e2170e9852b5f0"
         }
       ]
     }
-  ],
-  "experimental": {
-    "dodge-intrepid": false,
-    "sad-trombone": false,
-    "starboard": false
-  },
-  "categories": {
-    "dodge-intrepid": [
-      "Vehicle Specific"
-    ],
-    "sad-trombone": [
-      "Sounds"
-    ],
-    "starboard": [
-      "Themes"
-    ]
-  },
-  "issues": {
-    "dodge-intrepid": true,
-    "sad-trombone": true,
-    "starboard": true
-  }
+  ]
 }
