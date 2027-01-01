@@ -11,9 +11,11 @@ CEILING = struct.Struct("<Qf")                   # the service's message: monoto
 OLDEST = 1_200_000_000                           # ns: a message older than this is no reason to slow down
 LOWEST, HIGHEST = 4., 13.4                       # m/s it may ask for
 STOPPED = ("Worker stopped", "Worker error", "Timed out", "CPU limit", "Memory limit")       # StarPilot switched our search off for this drive
-GREEN, INK = (77, 240, 168), (4, 23, 15)
+GREEN, INK, AMBER, WHITE, GRAY = (77, 240, 168), (4, 23, 15), (255, 190, 90), (255, 255, 255), (168, 176, 208)
+PARTS, SHEET = ("off", "look", "blind", "found", "glow", "ring", "light", "bars", "middle", "arrow", "disc"), None      # see train/button.py
 ROUND = {"right": (414, 177, 54, 54), "left": (84, 177, 54, 54)}      # the round button's own corners on a comma four
 CARD = None
+PLAIN = {"off": (26, 31, 52), "look": (10, 70, 54), "blind": (80, 54, 16), "found": GREEN}
 SPEED = {"planner": None, "sock": None, "last": None, "broken": False}
 
 
@@ -25,6 +27,8 @@ def words(data, metric):
     ahead = data.get("ahead", 0)
     near = "" if ahead < 2 else f", {round(ahead)} m" if metric else f", {5 * round(ahead * 3.28 / 5)} ft"
     return f"{str(data['size']).capitalize()} spot", ("On the right" if data["side"] == "right" else "On the left") + near if ahead > 0 else "Right here"
+  if mood == "looking" and data.get("waiting"):
+    return "Looking", "When you drive"
   if mood == "looking":
     return "Looking", ("Slowing" if data.get("slowing") else "Both sides" if max(data.get("left") or [-1]) >= 0 else "Right side") if data.get("sees") else "Can't see yet"
   if mood == "idle":
@@ -82,8 +86,9 @@ def card(settings):
   quiet(Renderer)
 
   class Card(Renderer):
-    seen, refresh, state, bounds, drawn, down, sock, broken, what, since = {}, 0., None, None, 0., False, None, False, None, 0.
-    others, rim, measured = (), None, None
+    seen, refresh, state, bounds, drawn, down, broken, what, since = {}, 0., None, None, 0., False, False, None, 0.
+    presses = 0
+    others, rim, measured, touch = (), None, None, 0.
 
     def __init__(self, views):
       super().__init__(views)
@@ -158,6 +163,8 @@ def card(settings):
         at = status.get("updated")
         running = status.get("status") == "Running" and isinstance(at, (int, float)) and -.01 <= now - at <= 10
         self.seen = services.read(directory / MANIFEST) if running else {"mood": "broken"} if status.get("status") in STOPPED else {}
+      if self.broken:                              # the touch part failed: say so instead of a button that does nothing
+        self.seen = {"mood": "broken"}
       lines = words(self.seen, bool(getattr(self.state, "metric", False)))
       if lines:
         self.bounds, self.drawn = bounds, time.monotonic()
@@ -168,6 +175,7 @@ def card(settings):
           small(owner, self.seen, bounds, FontRole, self.drawn, self.drawn - self.since, settings.get("motion", True) is True)
         else:
           draw(owner, self.seen, lines, bounds, FontRole)
+        flash(bounds, self.drawn - self.touch)
 
     def touched(self, x, y):
       if self.bounds is None or time.monotonic() - self.drawn > 1:      # not on the screen now: the touch isn't for us
@@ -176,14 +184,31 @@ def card(settings):
       before, above, after, below = self.rim or [0] * 4
       return left - before <= x < left + width + after and top - above <= y < top + height + below
 
-    def connect(self):
-      """Long before the first tap: what is sent right after opening gets lost."""
-      if self.sock is None:
-        from openpilot.cereal import messaging
-        self.sock = messaging.pub_sock("sweetSpotTap")
-
     def tap(self):
-      self.sock.send(struct.pack("<Q", time.monotonic_ns()))
+      """The same as a press of the steering wheel button people can assign: StarPilot itself hands it to the search."""
+      from openpilot.starpilot.favorites.zerog_shortcuts import shortcuts
+      path = services.current() / MANIFEST
+      drive = services.read(path.with_suffix(".status")).get("shortcutDrive") or 0
+      action = next((a for a in shortcuts(drive, lambda: True).values() if a.token == f"{MANIFEST}:{drive}"), None)
+      if action is not None and action.invoke is not None:
+        sent = action.invoke()
+      else:                                      # right after an update StarPilot doesn't offer it yet, but takes it
+        sent = bool(drive)
+        if sent:
+          services.write(path.with_suffix(".shortcut"), services.encode({"id": "look", "time": time.monotonic(), "drive": drive}))
+      self.presses += 1
+      self.note({"presses": self.presses, "sent": sent})
+
+    def note(self, what):
+      """For finding out what went wrong: the last press, in memory only."""
+      services.write((services.current() / MANIFEST).with_suffix(".button"), services.encode(what))
+
+    def trouble(self, error):
+      self.broken = True
+      try:
+        self.note({"error": f"{type(error).__name__}: {error}"[:200]})
+      except Exception:
+        pass
 
   return Card(cards(settings))
 
@@ -194,17 +219,16 @@ def listen(own, owner):
   if navigation is None or getattr(navigation, "sweet_spot", None) is own:
     return
   press, release, cancel = navigation.press, navigation.release, navigation.cancel
-  try:
-    own.connect()
-  except Exception:
-    own.broken = True
 
   # These run inside StarPilot's own touch code, where an error would take the whole screen down. So none may get out.
   def pressed(x, y, state):
     try:
       own.down = not own.broken and bool(own.touched(x, y))
-    except Exception:
-      own.down, own.broken = False, True
+      if own.down:
+        own.touch = time.monotonic()
+    except Exception as error:
+      own.down = False
+      own.trouble(error)
     return True if own.down else press(x, y, state)
 
   def released(x, y, state):
@@ -214,8 +238,8 @@ def listen(own, owner):
     try:
       if own.touched(x, y):
         own.tap()
-    except Exception:
-      own.broken = True
+    except Exception as error:
+      own.trouble(error)
     return None
 
   def cancelled():
@@ -272,77 +296,80 @@ def draw(owner, data, lines, bounds, roles):
   text(lines[1], h * .3, y + h * .54, ink if found else rl.Color(190, 198, 222, 255))
 
 
+def art(part, bounds, tint, alpha=255., scale=1., turn=0., mirror=False):
+  """One part of the round button, from a picture with smooth edges: the comma's screen doesn't smooth what is drawn from lines."""
+  global SHEET
+  from openpilot.starpilot.ui.raylib import rl
+  if SHEET is None:
+    SHEET = rl.load_texture(str(Path(__file__).with_name("button.png")))
+    if SHEET.id:
+      rl.gen_texture_mipmaps(SHEET)
+      rl.set_texture_filter(SHEET, rl.TextureFilter.TEXTURE_FILTER_TRILINEAR)
+  x, y, w, h = bounds
+  if not SHEET.id:                               # the picture couldn't be loaded: a plain circle
+    if part in PLAIN:
+      rl.draw_circle_v(rl.Vector2(x + w / 2, y + h / 2), w * .46, rl.Color(*PLAIN[part], 255))
+    return
+  column, row, wide = PARTS.index(part) % 4, PARTS.index(part) // 4, 1.25 * w * scale
+  if alpha >= 1:
+    rl.draw_texture_pro(SHEET, rl.Rectangle(192 * column, 192 * row, -192 if mirror else 192, 192), rl.Rectangle(x + w / 2, y + h / 2, wide, wide),
+                        rl.Vector2(wide / 2, wide / 2), turn, rl.Color(*tint, int(min(alpha, 255))))
+
+
+def flash(bounds, age):
+  """The button answers a finger right away. The search itself needs up to half a second to say what it does."""
+  if 0 <= age < .4:
+    from openpilot.starpilot.ui.raylib import rl
+    alpha = 150 * (1 - age / .4)
+    if bounds[2] == bounds[3]:
+      art("disc", bounds, WHITE, alpha)
+    else:
+      rl.draw_rectangle_rounded(rl.Rectangle(*bounds), .36, 16, rl.Color(*WHITE, int(alpha)))
+
+
 def small(owner, data, bounds, roles, now, age, moving):
-  """The round button. Gray glass = off. A light going around = looking. Bright = a spot, with its size and side. Gray with a "!" = stopped.
-  age: seconds since this began. Everything stays inside 1.12 x the button, so it never reaches StarPilot's own icons."""
+  """The round button. Gray glass = off. A light going around = looking. A ring that breathes = waiting until you drive.
+  Bright = a spot, with its size and side. Gray with a "!" = stopped. age: seconds since this began."""
   from openpilot.starpilot.ui.raylib import rl
   x, y, size, _ = bounds
-  r, fonts = size / 2, owner.fonts
-  middle, mood = rl.Vector2(x + r, y + r), data["mood"]
-  broken, found = mood == "broken", mood == "found"
-  idle = mood == "idle" or broken
-  blind = mood == "looking" and not data.get("sees")
+  r, fonts, mood = size / 2, owner.fonts, data["mood"]
   beat = .5 - .5 * math.cos(now * 2 * math.pi / 1.8) if moving else .6
 
-  def mix(a, b, part):
-    return tuple(int(p + (q - p) * part) for p, q in zip(a, b, strict=True))
+  def sign(text, tall, tint, aside=0.):
+    fonts.draw(text, roles.BOLD, int(tall), x + r - fonts.measure(text, roles.BOLD, int(tall)).width / 2 + aside, y + r - tall * .52, rl.Color(*tint, 255))
 
-  def disc(radius, tint, alpha=255):
-    rl.draw_circle_v(middle, r * radius, rl.Color(*tint, int(alpha)))
-
-  def ring(inner, outer, tint, alpha=255, start=0., end=360.):
-    rl.draw_ring(middle, r * inner, r * outer, start, end, max(3, int((end - start) / 7)), rl.Color(*tint, int(alpha)))
-
-  light = (255, 190, 90) if blind else GREEN
-  if not idle:                                   # the glow
-    for k in range(5):
-      disc(1.12 - .045 * k, light, (16 + 20 * beat) * (1 + .25 * k))
-  dark, bright = ((9, 12, 26), (46, 54, 86)) if idle else ((36, 212, 150), (200, 255, 230)) if found else ((40, 26, 8), (120, 82, 26)) if blind else ((4, 30, 26), (18, 104, 78))
-  disc(.93, dark, 120)                           # a soft edge
-  for k in range(9):                             # glass: brighter toward the top
-    part = k / 8
-    rl.draw_circle_v(rl.Vector2(x + r, y + r * (1 - .3 * part)), r * (.9 - .62 * part), rl.Color(*mix(dark, bright, part * .8), 244 if k == 0 else 70))
-
-  if found:
-    ring(.84, .9, (235, 255, 247), 235)
+  if mood == "found":
+    art("glow", bounds, GREEN, 150 + 80 * beat)
+    art("found", bounds, WHITE)
     if moving and age < 1.5:                     # two ripples, once
       for late in (0., .35):
         part = (age - late) / .9
         if 0 < part < 1:
-          ring(.9 + .19 * part, .94 + .19 * part, (235, 255, 247), 230 * (1 - part))
+          art("ring", bounds, WHITE, 220 * (1 - part), 1 + .22 * part)
     pop = 1 + .38 * math.exp(-age * 7) * math.cos(age * 16) if moving and age < 1. else 1.
     side = 0 if data.get("ahead", 0) <= 0 else 1 if data["side"] == "right" else -1
-    letter, tall = {"tight": "S", "medium": "M", "large": "L"}.get(data["size"], ""), int(r * 1.05 * pop)
-    wide = fonts.measure(letter, roles.BOLD, tall).width
-    ink = rl.Color(*INK, 255)
-    fonts.draw(letter, roles.BOLD, tall, x + r - wide / 2 - side * r * .2, y + r - tall * .52, ink)
+    sign({"tight": "S", "medium": "M", "large": "L"}.get(data["size"], ""), r * 1.05 * pop, INK, -side * r * .2)
     if side:
-      push = .05 * beat if moving else 0.
-      tip, back, h = x + r * (1 + side * (.68 + push)), x + r * (1 + side * (.34 + push)), r * .25
-      a, b = rl.Vector2(back, y + r - h), rl.Vector2(back, y + r + h)
-      rl.draw_triangle(rl.Vector2(tip, y + r), a if side > 0 else b, b if side > 0 else a, ink)
+      art("arrow", bounds, INK, scale=1 + .06 * beat if moving else 1., mirror=side < 0)
     return
-
-  if idle:
-    ring(.84, .9, (128, 138, 178), 255)
-    ring(.84, .9, (214, 222, 250), 210, 215., 325.)
-    if broken:
-      tall = int(r * 1.05)
-      fonts.draw("!", roles.BOLD, tall, x + r - fonts.measure("!", roles.BOLD, tall).width / 2, y + r - tall * .52, rl.Color(255, 190, 90, 255))
-      return
-  else:
-    ring(.78, .9, light, 255 if blind or not moving else 130)
-    if moving and not blind:                     # the light going around, with a tail
-      head = now * 200 % 360
-      for k in range(12):
-        ring(.77, .92, mix((225, 255, 255), (70, 225, 255), k / 11), 255 * (1 - k / 12), head - 14 * (k + 1), head - 14 * k)
-  gray = (150, 158, 190)
-  for at, wide, high, tint in ((-.42, .2, .58, gray if idle else (255, 255, 255)), (0., .28, .84, gray if idle else light), (.42, .2, .58, gray if idle else (255, 255, 255))):
-    w, h = max(2, round(r * wide)), round(r * high)
-    left, top = round(x + r + r * at - w / 2), round(y + r - h / 2)
-    if at == 0. and not idle:                    # the free place glows
-      rl.draw_rectangle_rounded(rl.Rectangle(left - r * .07, top - r * .07, w + r * .14, h + r * .14), .8, 6, rl.Color(*light, int(50 + 80 * beat)))
-    rl.draw_rectangle_rounded(rl.Rectangle(left, top, w, h), .8, 6, rl.Color(*tint, 255))
+  if mood in ("idle", "broken"):
+    art("off", bounds, WHITE)
+    if mood == "broken":
+      sign("!", r * 1.05, AMBER)
+    else:
+      art("bars", bounds, GRAY)
+      art("middle", bounds, GRAY)
+    return
+  waiting = bool(data.get("waiting"))
+  blind = not waiting and not data.get("sees")
+  light = AMBER if blind else GREEN
+  art("glow", bounds, light, 110 + 110 * beat)
+  art("blind" if blind else "look", bounds, WHITE)
+  art("ring", bounds, light, 50 + 190 * beat if waiting else 255 if blind or not moving else 105)
+  if moving and not blind and not waiting:       # the light going around, with a tail
+    art("light", bounds, (205, 255, 246), turn=now * 200 % 360)
+  art("bars", bounds, WHITE)
+  art("middle", bounds, light)
 
 
 def spot(next_call, settings, *args, **kwargs):

@@ -153,6 +153,9 @@ def test_only_a_tap_starts_it():
 def test_park_or_reverse_ends_it(gear):
   finder = searching()
   finder.step(0., 0., gear, False, None)
+  assert finder.looking and not finder.drove                             # pressed while parked: it waits for the drive
+  finder.step(.25, 2., "drive", False, None)
+  finder.step(.5, 0., gear, False, None)
   assert not finder.looking
 
 
@@ -298,7 +301,7 @@ def test_only_the_planner(monkeypatch):
 # ---- the tap
 def test_a_tap_on_the_card_opens_nothing_else():
   H, sent, passed = load("hooks"), [], []
-  own = NS(down=False, broken=False, connect=lambda: None, touched=lambda x, y: x < 100, tap=lambda: sent.append(1))
+  own = NS(down=False, broken=False, touched=lambda x, y: x < 100, tap=lambda: sent.append(1))
   navigation = NS(press=lambda *a: passed.append("press"), release=lambda *a: passed.append("release"), cancel=lambda: passed.append("cancel"))
   owner = NS(navigation=navigation)
   H.listen(own, owner)
@@ -329,7 +332,8 @@ def real_card(monkeypatch):
   monkeypatch.setitem(sys.modules, "openpilot.starpilot.ui.presentation", NS(FontRole=NS(BOLD=0)))
   H = load("hooks")
   card, owner, sent = H.card({"side": "right"}), NS(navigation=Navigation()), []
-  card.sock, card.drawn = NS(send=sent.append), time.monotonic()
+  monkeypatch.setattr(type(card), "tap", lambda self: sent.append(1))
+  card.drawn = time.monotonic()
   H.listen(card, owner)
   return card, owner.navigation, sent
 
@@ -354,19 +358,45 @@ def test_our_own_mistake_never_reaches_starpilots_screen(monkeypatch):
   card.bounds = (162, 102, 142, 42)
   assert navigation.press(230, 120, None) is False and not sent          # switched off, StarPilot gets every touch
   card, navigation, _ = real_card(monkeypatch)
-  card.bounds, card.sock = (162, 102, 142, 42), None
+  card.bounds = (162, 102, 142, 42)
   monkeypatch.setattr(card, "tap", lambda: 1 / 0)
   assert navigation.press(230, 120, None) is True and navigation.release(230, 120, None) is None and card.broken
 
 
-def test_the_line_for_taps_is_open_before_the_first_tap(monkeypatch):
-  opened = []
-  monkeypatch.setitem(sys.modules, "openpilot.cereal", NS(messaging=NS(pub_sock=lambda name: opened.append(name) or NS(send=opened.append))))
+@pytest.mark.parametrize("offered", [True, False])
+def test_a_press_goes_the_way_of_starpilots_wheel_buttons(monkeypatch, tmp_path, offered):
+  from openpilot.starpilot.favorites import zerog_shortcuts
+  from openpilot.starpilot.software import zerog_services as services
   monkeypatch.setitem(sys.modules, "openpilot.starpilot.ui.presentation", NS(FontRole=NS(BOLD=0)))
-  H = load("hooks")
+  monkeypatch.setattr(services, "current", lambda: tmp_path)
+  H, asked = load("hooks"), []
+  file = tmp_path / H.MANIFEST
+  services.write(file.with_suffix(".status"), services.encode({"status": "Running", "shortcutDrive": 77}))
+
+  def shortcuts(drive, authorized):
+    asked.append((drive, authorized()))
+    ours = NS(token=f"{H.MANIFEST}:77", invoke=lambda: asked.append("ours") or True)
+    return {"a": NS(token="somebody:77", invoke=lambda: asked.append("theirs")), **({"b": ours} if offered else {})}
+  monkeypatch.setattr(zerog_shortcuts, "shortcuts", shortcuts)
   card, owner = H.card({"side": "right"}), NS(navigation=Navigation())
-  H.listen(card, owner), H.listen(card, owner)
-  assert opened == ["sweetSpotTap"]
+  H.listen(card, owner)
+  card.bounds, card.drawn = (414, 177, 54, 54), time.monotonic()
+  assert owner.navigation.press(441, 204, None) is True and card.touch > 0
+  owner.navigation.release(441, 204, None)
+  assert not card.broken and asked == ([(77, True), "ours"] if offered else [(77, True)])
+  request = services.read(file.with_suffix(".shortcut"))
+  assert offered and not request or request["id"] == "look" and request["drive"] == 77
+  assert services.read(file.with_suffix(".button")) == {"presses": 1, "sent": True}
+
+
+def test_a_failed_touch_shows_on_the_button(monkeypatch, tmp_path):
+  from openpilot.starpilot.software import zerog_services as services
+  card, navigation, _ = real_card(monkeypatch)
+  monkeypatch.setattr(services, "current", lambda: tmp_path)
+  monkeypatch.setattr(type(card), "tap", lambda self: 1 / 0)
+  card.bounds = (162, 102, 142, 42)
+  navigation.press(230, 120, None), navigation.release(230, 120, None)
+  assert card.broken and "ZeroDivisionError" in services.read(next(tmp_path.glob("*.button")))["error"]
 
 
 def on_a_four(monkeypatch, side="right", shape="wide", **changes):
@@ -392,7 +422,6 @@ def on_a_four(monkeypatch, side="right", shape="wide", **changes):
   monkeypatch.setattr("openpilot.starpilot.ui.onroad_state.manual_slc_confirmation", lambda *a: False)
   owner = NS(fonts=NS(profile=Four("compact")), alert=NS(fading=False), projection_viewport=None, navigation=Navigation())
   card = H.card({"side": side, "shape": shape})
-  card.sock = NS(send=lambda data: None)
   assert card.road(lambda *a: "stock", {"side": side}, owner, state) == "stock"
   assert card.bounds == (drawn[0][1] if drawn else None)
   return drawn
@@ -438,7 +467,6 @@ def movable(monkeypatch, placed=None, others=(), order=None, size="compact", sha
   owner = NS(fonts=NS(profile=Screen(size)), alert=NS(fading=False), projection_viewport=None, navigation=Navigation())
   stock = zerog_views.Renderer([(item["manifest"], dict(view, layoutId=names[item["id"]])) for item in items for view in item["port"]["extension"]["views"]])
   card = H.card({"side": "left", "shape": shape, "size": wide})     # the old setting for the side says nothing any more
-  card.sock = NS(send=lambda data: None)
   assert stock.road(lambda *a: card.road(lambda *b: "stock", {}, owner, state), {}, owner, state) == "stock"
   movable.card = card
   return drawn
@@ -537,6 +565,7 @@ class Comma:
   """A made-up comma: its clock, and how long everything takes on it. StarPilot's own rule for a tenth of a core is checked all along."""
   def __init__(self, monkeypatch, slow=1., look=.05, length=CAR):
     self.now, self.work, self.slow, self.look, self.looks, self.said, self.start, self.worst, self.taps = 100., 1., slow, look, 0, [], None, 0., []
+    self.gear = "drive"
     comma = self
 
     class Thread:
@@ -557,7 +586,7 @@ class Comma:
         pass
 
       def get(self, name, age):
-        return {"carState": NS(vEgo=6., gearShifter="drive", gasPressed=False, brakePressed=False), "carControl": NS(longActive=False),
+        return {"carState": NS(vEgo=6., gearShifter=comma.gear, gasPressed=False, brakePressed=False), "carControl": NS(longActive=False),
                 "extrinsicsCalibration": NS(calStatus="calibrated", rpyCalib=[0., 0., 0.], height=[1.2])}[name]
 
       def road(self):
@@ -578,8 +607,6 @@ class Comma:
     monkeypatch.setattr(S, "MODULE", None), monkeypatch.setattr(S, "TROUBLE", [])
     monkeypatch.setattr(S, "Messages", Messages), monkeypatch.setattr(S, "Eye", Eye), monkeypatch.setattr(S, "Net", lambda file: None)
     monkeypatch.setattr(S, "own_car", lambda files: length), monkeypatch.setattr(S, "play", lambda name, folder: self.said.append(name))
-    monkeypatch.setattr(S.Module, "start", lambda module: None)
-    monkeypatch.setattr(S.Module, "tapped", lambda module: bool(self.taps and self.taps.pop()))
     self.context = NS(files=HERE, settings={})
 
   def event(self, name, data=None):
@@ -595,6 +622,8 @@ class Comma:
   def drive(self, seconds):
     for _ in range(int(seconds * 4)):
       self.now += .25
+      if self.taps and self.taps.pop():
+        self.event("shortcut", {"id": "look"})
       out = self.event("vehicle")
     return out
 
@@ -612,11 +641,10 @@ def test_the_first_answer_needs_nothing_big():
   import subprocess
   code = f"""import sys, types
 sys.path.insert(0, {str(HERE)!r})
-msgq = sys.modules["msgq"] = types.ModuleType("msgq"); msgq.sub_sock = lambda *a, **k: types.SimpleNamespace(receive=lambda non_blocking: None)
 import service
 context = types.SimpleNamespace(files={str(HERE)!r}, settings={{}})
-for event in ("startup", "onroad", "vehicle"): assert service.handle(event, {{}}, context) == {{"mood": "idle", "length": 0}}
-print([name for name in ("numpy", "capnp", "openpilot", "opendbc") if name in sys.modules])"""
+for event in ("startup", "onroad", "vehicle"): assert service.handle(event, {{}}, context) == {{"mood": "idle", "length": 0, "presses": 0}}
+print([name for name in ("numpy", "capnp", "openpilot", "opendbc", "msgq") if name in sys.modules])"""
   assert subprocess.run([sys.executable, "-c", code], capture_output=True, text=True, check=True).stdout.strip() == "[]"
 
 
@@ -636,6 +664,29 @@ def test_it_stays_inside_starpilots_limits_on_a_slow_comma(monkeypatch, slow):
   assert 0 < comma.worst < 9.5 and abs(out["work"] - 50 * slow) <= 1 and out["pace"] > 0
   comma.taps.append(1)
   assert comma.drive(1)["mood"] == "idle" and comma.said[-1] == "over"
+
+
+def test_a_press_in_park_waits_until_you_drive(monkeypatch):
+  comma = Comma(monkeypatch)
+  comma.gear = "park"
+  comma.event("startup"), comma.drive(60)
+  comma.taps.append(1)
+  out = comma.drive(20)
+  assert out["mood"] == "looking" and out["waiting"] and out["presses"] == 1 and comma.looks == 0 and comma.said == ["looking"]
+  comma.gear = "reverse"                                                 # backing out of the driveway
+  assert comma.drive(10)["waiting"] and comma.looks == 0
+  comma.gear = "drive"
+  out = comma.drive(5)
+  assert out["mood"] == "looking" and not out["waiting"] and out["sees"] and comma.looks > 5
+  comma.gear = "park"                                                    # parked: the search is over
+  assert comma.drive(1)["mood"] == "idle"
+  comma.gear = "drive"
+  assert comma.drive(5)["mood"] == "idle"
+  comma.gear = "park"
+  comma.taps += [1]
+  assert comma.drive(1)["waiting"]
+  comma.taps += [1]
+  assert comma.drive(1)["mood"] == "idle"                                # a second press takes it back
 
 
 def test_a_car_it_cannot_measure(monkeypatch):
@@ -659,6 +710,7 @@ def test_words_for_every_mood():
   assert H.words({"mood": "found", "size": "large", "side": "left", "ahead": 5}, False) == ("Large spot", "On the left, 15 ft")
   assert H.words({"mood": "found", "size": "tight", "side": "right", "ahead": 5.2}, True) == ("Tight spot", "On the right, 5 m")
   assert H.words({"mood": "found", "size": "tight", "side": "right", "ahead": 1}, False)[1] == "On the right" and H.words({"mood": "found", "size": "tight", "side": "right", "ahead": -2}, False)[1] == "Right here"
+  assert H.words({"mood": "looking", "waiting": True, "sees": False}, False) == ("Looking", "When you drive")
   assert H.words({"mood": "looking", "sees": False}, False)[1] == "Can't see yet" and H.words({}, False) is None and "Restart" in H.words({"mood": "broken"}, False)[1]
   assert struct.calcsize("<Qf") == H.CEILING.size == S.CEILING.size
 

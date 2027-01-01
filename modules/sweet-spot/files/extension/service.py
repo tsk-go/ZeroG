@@ -18,7 +18,8 @@ CELL, BEHIND, BEFORE = .5, 62, 44                # meters: one piece of curb, ho
 SIZES = ((.8, "tight"), (1.35, "medium"), (2.2, "large"))  # room beyond the car's own length, meters
 LOOK, NEAR, EASE, FAST = 6.7, 4.5, .6, 13.4      # m/s while looking, close to a spot; m/s2; no slowing and no spots above this speed
 FRESH = 1.                                       # seconds: an older picture is no reason to slow down
-TAP, SLOW = "sweetSpotTap", "sweetSpotSlow"
+STILL = ("park", "reverse")
+SLOW = "sweetSpotSlow"
 WINDOW, MOST, SHARE = 10.5, .8, .07              # StarPilot stops a module at 1 s of work in 10 s: what we allow ourselves, and how much all the time
 CEILING = struct.Struct("<Qf")                   # monotonic ns, m/s
 RULES = json.loads((Path(__file__).parent / "rules.json").read_text())      # set with recorded drives
@@ -181,13 +182,14 @@ class Curb:
 
 
 class Finder:
-  """The search. Any one of these ends it: a tap, Reverse or Park. Gas and brake only pause the slowing."""
+  """The search. Any one of these ends it: a tap, Reverse or Park. Gas and brake only pause the slowing.
+  A tap while the car is still parked isn't lost: it waits, also while you back out, and begins when you drive."""
   def __init__(self, settings, length):
     self.settings, self.length = settings, length
     self.stop()
 
   def stop(self):
-    self.looking, self.found, self.ceiling, self.say = False, None, None, None
+    self.looking, self.drove, self.found, self.ceiling, self.say = False, False, None, None, None
     self.curbs, self.travelled, self.seen, self.last = {}, 0., -1e9, None
 
   def tap(self):
@@ -205,8 +207,11 @@ class Finder:
     bend: where our way is 15 m ahead, meters to the right, None while turning a corner. line: chance of a lane line on our left."""
     if not self.looking:
       return
-    if gear in ("park", "reverse"):
-      return self.stop()
+    if gear in STILL:
+      if self.drove:
+        self.stop()
+      return
+    self.drove = self.drove or gear not in ("neutral", "unknown")
     dt, self.last = (now - self.last if self.last is not None else 0.), now
     if dt > 1.5 or dt < 0:                       # lost count of the way: what it saw before is worth nothing
       self.curbs, self.found, dt = {}, None, 0.
@@ -474,22 +479,14 @@ class Loader:
 class Module:
   def __init__(self, context):
     self.files, self.settings = context.files, context.settings
-    self.taps, self.messages, self.eye, self.asked = None, None, None, -1e9
+    self.messages, self.eye, self.asked = None, None, -1e9
     self.finder, self.budget, self.loader = Finder(self.settings, None), Budget(), Loader()
-    self.cost, self.looks, self.began, self.pace = None, 0, 0., 0.
-
-  def start(self):
-    """StarPilot gives a module 2 s for its first answer, just when the whole comma starts. So this does next to nothing."""
-    import msgq
-    self.taps = msgq.sub_sock(TAP, conflate=True)
-
-  def tapped(self):
-    raw = self.taps.receive(non_blocking=True)
-    return raw is not None and len(raw) == 8 and 0 <= time.monotonic_ns() - struct.unpack("<Q", raw)[0] < 1_500_000_000
+    self.cost, self.looks, self.began, self.pace, self.presses = None, 0, 0., 0., 0
 
   def toggle(self):
-    """A tap on the button or the driver's own wheel button: start looking, or stop."""
+    """The button on the screen or the driver's own on the steering wheel: start looking, or stop."""
     looking = self.finder.tap()
+    self.presses += 1
     self.looks, self.began = 0, time.monotonic()
     if self.settings.get("voice", True):
       play("looking" if looking else "over", self.files)
@@ -507,8 +504,6 @@ class Module:
 
   def vehicle(self):
     self.budget.note()
-    if self.tapped():
-      self.toggle()
     f = self.finder
     if not self.ready() or not f.looking:
       self.eye = None                            # let go of the camera
@@ -521,7 +516,7 @@ class Module:
       return
     seen, bend, line = None, 0., 0.
     # as often as it can: four times a second, or less on a slow comma
-    if self.budget.credit > 0 and self.budget.room(self.cost or .05) and mount is not None and str(mount.calStatus) == "calibrated" and len(mount.rpyCalib) == 3:
+    if str(car.gearShifter) not in STILL and self.budget.credit > 0 and self.budget.room(self.cost or .05) and mount is not None and str(mount.calStatus) == "calibrated" and len(mount.rpyCalib) == 3:
       before = time.process_time()
       if self.eye is None:
         self.eye = Eye(Net(Path(self.files) / "net.json"))
@@ -541,7 +536,7 @@ class Module:
 
   def output(self):
     f = self.finder
-    out = {"mood": "looking" if f.looking else "idle", "length": round(f.length or 0, 2)}
+    out = {"mood": "looking" if f.looking else "idle", "length": round(f.length or 0, 2), "presses": self.presses}
     if self.cost is not None:                    # how fast this comma is: milliseconds of work per look, looks a second in this search
       out["work"] = round(1000 * self.cost)
       if f.looking and time.monotonic() - self.began > 3:
@@ -549,6 +544,7 @@ class Module:
       out["pace"] = self.pace
     if not f.looking:
       return out
+    out["waiting"] = not f.drove
     out.update(sees=time.monotonic() - f.seen < FRESH, slowing=f.ceiling is not None,
                right=f.curbs[1].strip(f.travelled) if 1 in f.curbs else [], left=f.curbs[-1].strip(f.travelled) if -1 in f.curbs else [])
     if f.found:
@@ -567,8 +563,7 @@ def handle(event, data, context):
     return {"mood": "broken", "error": TROUBLE[-1][1]}
   try:
     if MODULE is None or event == "offroad":
-      MODULE = Module(context)
-      MODULE.start()
+      MODULE = Module(context)                   # StarPilot waits 2 s for the first answer, while the whole comma starts: nothing big here
     if event == "shortcut" and data.get("id") == "look":
       MODULE.toggle()
     elif event == "vehicle":

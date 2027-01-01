@@ -10,9 +10,9 @@ Tap the button on the road screen and your comma looks for parking with you. It 
 
 - **For your own car.** The comma knows your car from its fingerprint. A spot is tight, medium or large for that car.
 - **Your own button.** Start and stop it with a steering wheel button instead of the screen. In Galaxy, open **Wheel Controls > Set up**, pick **Find a spot: start or stop** under ZeroG, then assign that Quick Select number to a button.
-- **A small round button.** Gray is off. A light going around means it looks. Bright green with S, M or L and an arrow is a spot. An exclamation mark means the search has stopped until the next restart. The size is a setting. On a comma four it sits in the bottom right corner, also while directions run. If you like words better, pick the wide card in the settings.
+- **A small round button.** Gray is off. A light going around means it looks. A green ring that breathes means it waits for you to drive. Bright green with S, M or L and an arrow is a spot. An exclamation mark means the search has stopped until the next restart. The size is a setting. On a comma four it sits in the bottom right corner, also while directions run. If you like words better, pick the wide card in the settings.
 - **Put it where you like.** In Galaxy, open **Colors & Layout** and drag **ZeroG · Sweet Spot**. Galaxy shows a wide card there, and the round button goes to its middle. If something is in the way, it takes the nearest free place or its corner. Dragging needs StarPilot's `testing` from January 1, 2027 or newer. StarPilot has room for one module card per side, and this one takes the right.
-- **Any one of these ends the search:** a tap, your button, Reverse, or Park.
+- **Any one of these ends the search:** a tap, your button, Reverse, or Park. If you press it while still parked, it waits and starts when you drive.
 - **Slow down while looking** is off until you turn it on. It only ever lowers the speed StarPilot aims at, gently, to about 15 mph and a bit less at a spot, never to a stop. StarPilot has to control the speed. Gas or brake pauses it. It needs a fresh picture and stays out of the way above 30 mph.
 - Every part has its own switch. With all of them off, StarPilot drives and looks the same as always.
 - No picture and no place is saved or sent. No steering, no Panda firmware.
