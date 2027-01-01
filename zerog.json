@@ -1,15 +1,15 @@
 {
-  "format": 10,
+  "format": 17,
   "name": "Sweet Spot by tsk-go",
   "modules": [
     {
       "id": "sweet-spot",
       "name": "Sweet Spot",
-      "version": "0.1.0",
+      "version": "0.2.0",
       "author": "tsk-go",
       "experimental": true,
-      "description": "Finds you a parking spot. Tap the card on the road screen and it looks at the parked cars on both sides of the street, measures every gap, and tells you about one that fits your own car: tight, medium or large. You always park yourself.",
-      "notes": "0.1.0: first version. Tried on a PC only, not on a road yet. It can't read parking signs and can miss a hydrant, a driveway or a bus stop, so always check before you park. A tap, Reverse or Park ends the search. 'Slow down while looking' changes driving and is off until you turn it on: it only ever lowers the speed StarPilot aims at, gently, to about 15 mph, and needs StarPilot to control the speed. No steering, no Panda firmware. No picture and no place is saved or sent.",
+      "description": "Finds you a parking spot. Tap the card on the road screen, or use a steering wheel button you pick yourself, and it looks at the parked cars on both sides of the street, measures every gap, and tells you about one that fits your own car: tight, medium or large. You always park yourself.",
+      "notes": "0.2.0: start and stop the search with any steering wheel button StarPilot lets you assign. In Galaxy: Wheel Controls, Set up, pick 'Find a spot: start or stop', then give that Quick Select number to a button. Tried on a PC only, not on a road yet. It can't read parking signs and can miss a hydrant, a driveway or a bus stop, so always check before you park. A tap, your button, Reverse or Park ends the search. 'Slow down while looking' changes driving and is off until you turn it on: it only ever lowers the speed StarPilot aims at, gently, to about 15 mph, and needs StarPilot to control the speed. No steering, no Panda firmware. No picture and no place is saved or sent.",
       "settings": [
         {
           "id": "voice",
@@ -80,16 +80,21 @@
             "display",
             "audio",
             "vehicle",
-            "driving"
+            "driving",
+            "actions"
           ],
           "service": {
             "events": [
               "startup",
               "vehicle",
               "onroad",
-              "offroad"
+              "offroad",
+              "shortcut"
             ],
-            "mode": "driving"
+            "mode": "driving",
+            "shortcuts": {
+              "look": "Find a spot: start or stop"
+            }
           },
           "bindings": {
             "road.render": {
@@ -151,8 +156,8 @@
         },
         {
           "path": "extension/service.py",
-          "size": 15994,
-          "sha256": "f0c27a38a7585a65c4c0bbdb16d196c358e9cfa51616bd32839df593e69b4d4b"
+          "size": 16293,
+          "sha256": "28931f0c92613605485cbb74d207a58a53ca1a35fba8aeba18205b2bae634afd"
         },
         {
           "path": "extension/tight-left.wav",

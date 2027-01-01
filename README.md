@@ -1,6 +1,6 @@
 # Sweet Spot
 
-A parking finder for [StarPilot](https://github.com/StarPilotHQ/StarPilot), as a ZeroG module. In Galaxy, while parked: **ZeroG > Sources**, GitHub, `tsk-go/ZeroG@sweet-spot`.
+A parking finder for [StarPilot](https://github.com/StarPilotHQ/StarPilot), as a ZeroG module. In Galaxy, while parked: **ZeroG > Sources**, GitHub, `tsk-go/ZeroG@sweet-spot`. It needs StarPilot's `testing` from December 31, 2026 or newer.
 
 [![Watch the film](docs/film.jpg)](https://github.com/tsk-go/ZeroG/raw/sweet-spot/docs/sweet-spot.mp4)
 
@@ -9,7 +9,8 @@ A parking finder for [StarPilot](https://github.com/StarPilotHQ/StarPilot), as a
 Tap the card on the road screen and your comma looks for parking with you. It looks at the parked cars on both sides of the street, measures every gap, and says "Large spot on the right. Take over." You always park yourself.
 
 - **For your own car.** The comma knows your car from its fingerprint. A spot is tight, medium or large for that car.
-- **Any one of these ends the search:** a tap, Reverse, or Park.
+- **Your own button.** Start and stop it with a steering wheel button instead of the screen. In Galaxy, open **Wheel Controls > Set up**, pick **Find a spot: start or stop** under ZeroG, then assign that Quick Select number to a button.
+- **Any one of these ends the search:** a tap, your button, Reverse, or Park.
 - **Slow down while looking** is off until you turn it on. It only ever lowers the speed StarPilot aims at, gently, to about 15 mph and a bit less at a spot, never to a stop. StarPilot has to control the speed. Gas or brake pauses it. It needs a fresh picture and stays out of the way above 30 mph.
 - Every part has its own switch. With all of them off, StarPilot drives and looks the same as always.
 - No picture and no place is saved or sent. No steering, no Panda firmware.

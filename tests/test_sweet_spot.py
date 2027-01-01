@@ -246,6 +246,21 @@ def test_a_tap_on_the_card_opens_nothing_else():
   assert sent == [1]                             # the finger slid off the card
 
 
+def test_the_wheel_button_starts_and_stops_it(monkeypatch):
+  said = []
+  monkeypatch.setattr(S, "MODULE", None)
+  monkeypatch.setattr(S, "Messages", lambda: NS())
+  monkeypatch.setattr(S, "own_car", lambda files: CAR)
+  monkeypatch.setattr(S, "play", lambda name, folder: said.append(name))
+  context = NS(files=HERE, settings={})
+  assert S.handle("shortcut", {"id": "look"}, context)["mood"] == "looking"
+  assert S.handle("shortcut", {"id": "other"}, context)["mood"] == "looking"
+  assert S.handle("shortcut", {"id": "look"}, context)["mood"] == "idle" and said == ["looking", "over"]
+  monkeypatch.setattr(S, "MODULE", None)
+  monkeypatch.setattr(S, "own_car", lambda files: None)        # a car it can't measure: nothing starts, nothing is said
+  assert S.handle("shortcut", {"id": "look"}, context)["mood"] == "unknown" and len(said) == 2
+
+
 def test_words_for_every_mood():
   H = load("hooks")
   assert H.words({"mood": "found", "size": "large", "side": "left", "ahead": 5}, False) == ("Large spot", "On the left")

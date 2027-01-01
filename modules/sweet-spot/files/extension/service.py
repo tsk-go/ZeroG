@@ -291,6 +291,16 @@ class Module:
     """At the very beginning, so that its cost isn't added to the first looks."""
     self.messages, self.finder = Messages(), Finder(self.settings, own_car(self.files))
 
+  def toggle(self):
+    """A tap on the card or the driver's own wheel button: start looking, or stop."""
+    if self.messages is None:
+      self.start()
+    f = self.finder
+    f.length = own_car(self.files) or f.length   # by now the car has told its name
+    looking = f.tap()
+    if self.settings.get("voice", True) and f.length:
+      play("looking" if looking else "over", self.files)
+
   def busy(self, now):
     """ZeroG stops a module at 10 % of a core. On a slow comma it looks less often instead."""
     spent = time.process_time()
@@ -307,8 +317,7 @@ class Module:
     m, f = self.messages, self.finder
     m.update()
     if m.tapped():
-      f.length = own_car(self.files) or f.length  # by now the car has told its name
-      play("looking" if f.tap() else "over", self.files) if self.settings.get("voice", True) else f.tap()
+      self.toggle()
     if not f.looking:
       self.eye, self.meter = None, None          # let go of the camera
       return
@@ -359,6 +368,8 @@ def handle(event, data, context):
     MODULE = Module(context)
   if event == "startup":
     MODULE.start()
+  elif event == "shortcut" and data.get("id") == "look":
+    MODULE.toggle()
   elif event == "vehicle":
     MODULE.vehicle()
   elif event == "offroad":
