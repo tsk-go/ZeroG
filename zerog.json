@@ -1,435 +1,196 @@
 {
-  "format": 1,
-  "name": "Firestar’s Workshop",
+  "format": 10,
+  "name": "Sweet Spot by tsk-go",
   "modules": [
     {
-      "id": "dodge-intrepid",
-      "name": "Dodge Intrepid Port",
-      "author": "firestar5683",
-      "version": "1.0.0",
-      "description": "2003 Dodge Intrepid · LH platform. A native example port for the SE, ES and SXT. Dashcam Mode only.",
-      "notes": "Install while parked and restart. Pick Dodge Intrepid 2003 in Vehicle Settings and restart again. No steering, cruise or automatic detection. Return to Auto before disabling.",
-      "pictures": [
-        "pictures/intrepid.jpg"
+      "id": "sweet-spot",
+      "name": "Sweet Spot",
+      "version": "0.1.0",
+      "author": "tsk-go",
+      "experimental": true,
+      "description": "Finds you a parking spot. Tap the card on the road screen and it looks at the parked cars on both sides of the street, measures every gap, and tells you about one that fits your own car: tight, medium or large. You always park yourself.",
+      "notes": "0.1.0: first version. Tried on a PC only, not on a road yet. It can't read parking signs and can miss a hydrant, a driveway or a bus stop, so always check before you park. A tap, Reverse or Park ends the search. 'Slow down while looking' changes driving and is off until you turn it on: it only ever lowers the speed StarPilot aims at, gently, to about 15 mph, and needs StarPilot to control the speed. No steering, no Panda firmware. No picture and no place is saved or sent.",
+      "settings": [
+        {
+          "id": "voice",
+          "type": "toggle",
+          "label": "Say it out loud",
+          "description": "\"Large spot on the right. Take over.\"",
+          "default": true
+        },
+        {
+          "id": "card",
+          "type": "toggle",
+          "label": "Card on the road screen",
+          "description": "You start and stop the search with a tap on it. It makes room for alerts.",
+          "default": true
+        },
+        {
+          "id": "side",
+          "type": "select",
+          "label": "Card side",
+          "choices": [
+            "left",
+            "right"
+          ],
+          "default": "right"
+        },
+        {
+          "id": "left",
+          "type": "toggle",
+          "label": "Look on the left side, too",
+          "description": "For one-way streets.",
+          "default": true
+        },
+        {
+          "id": "smallest",
+          "type": "select",
+          "label": "Smallest spot to call out",
+          "description": "Measured for your own car.",
+          "choices": [
+            "tight",
+            "medium",
+            "large"
+          ],
+          "default": "tight"
+        },
+        {
+          "id": "slow",
+          "type": "toggle",
+          "label": "Slow down while looking",
+          "description": "Changes driving. About 15 mph, a bit less at a spot, never a full stop. Gas or brake pauses it. Restart to apply.",
+          "default": false
+        }
       ],
-      "base": "375657d241cef13a252b1140813d8e6ef3f78512",
-      "requires": {
-        "opendbc_repo/opendbc/car/values.py": "23ddf2a50b4001da0a49f5fc421a8192449a136e",
-        "opendbc_repo/opendbc/car/torque_data/substitute.toml": "e5bf2d33ed497b39383213aa35a86ab208701fd7"
-      },
-      "files": [
-        {
-          "path": "opendbc_repo/opendbc/car/dodge/interface.py",
-          "size": 386,
-          "sha256": "60daa331b69ca3a7d8ab0b4f5eb46fb91fa1aae85b49c38881305fece1741d08"
-        },
-        {
-          "path": "opendbc_repo/opendbc/car/dodge/values.py",
-          "size": 382,
-          "sha256": "1eb0192a7d344871309fa796b3b656cf64294b936a00945c960ddb4df5c1597c"
-        },
-        {
-          "path": "opendbc_repo/opendbc/car/torque_data/substitute.toml",
-          "size": 5553,
-          "sha256": "1225ea35ddbf71b358f31dc38c555df28ae5912188a8ca2a9ce1d271885e1002"
-        },
-        {
-          "path": "opendbc_repo/opendbc/car/values.py",
-          "size": 1357,
-          "sha256": "dbe68125c50117bbf883b48bac86c0b832cc93c59f5d65a4fe2983cd81bd1124"
-        },
-        {
-          "path": "pictures/intrepid.jpg",
-          "size": 74111,
-          "sha256": "14bc7266787cd8908631612e4229515e6c944ca4e666358e8053b0f6c591a17f"
-        }
-      ]
-    },
-    {
-      "id": "sad-trombone",
-      "name": "Sad Trombone",
-      "version": "1.0.2",
-      "author": "firestar5683",
-      "description": "Keep your current theme. Add one profoundly disappointed trombone.",
-      "notes": "Louder engage chime. All other sounds stay the same.",
-      "files": [
-        {
-          "path": "engage.wav",
-          "size": 201678,
-          "sha256": "a64b0e199b5070d5a73cdf510c2141ef4f2d3e9d79466aeb909fe89af2708412"
-        }
-      ]
-    },
-    {
-      "id": "starboard",
-      "name": "StarBoard",
-      "version": "1.0.0",
-      "author": "firestar5683",
-      "description": "Pick a style for your onroad screen, or mix the road from one with the widgets from another. Your layout stays right where you left it.",
-      "notes": "Open Galaxy → Settings → ZeroG to mix styles. Turn it off to get your colors back.",
-      "starboard": {
-        "version": 1,
-        "styles": [
-          {
-            "name": "Nebula",
-            "palette": {
-              "cardFill": "#19132BED",
-              "cardBorder": "#C1A0FFCB",
-              "text": "#F7F2FFFF"
-            },
-            "roadColors": {
-              "large": {
-                "path": "#A683FFFF",
-                "pathEdge": "#E7DAFFFF",
-                "laneLines": "#F5F1FFFF",
-                "pathMode": "color"
-              },
-              "compact": {
-                "path": "#A683FFFF",
-                "pathEdge": "#E7DAFFFF",
-                "laneLines": "#F5F1FFFF",
-                "pathMode": "color"
-              }
-            },
-            "widgetColors": {
-              "large": {
-                "weather": {
-                  "cardFill": "#19132BED",
-                  "cardBorder": "#C1A0FFCB",
-                  "text": "#F7F2FFFF"
-                },
-                "cruise_limits": {
-                  "cardFill": "#19132BED",
-                  "cardBorder": "#C1A0FFCB",
-                  "text": "#F7F2FFFF"
-                },
-                "current_speed": {
-                  "text": "#C1A0FFFF"
-                },
-                "clock": {
-                  "text": "#C1A0FFFF"
-                }
-              },
-              "compact": {
-                "weather": {
-                  "cardFill": "#19132BED",
-                  "cardBorder": "#C1A0FFCB",
-                  "text": "#F7F2FFFF"
-                },
-                "max_speed": {
-                  "text": "#C1A0FFFF"
-                },
-                "clock": {
-                  "text": "#C1A0FFFF"
-                }
-              }
-            }
+      "pictures": [
+        "pictures/1-cover.jpg",
+        "pictures/2-found.jpg",
+        "pictures/3-sizes.jpg",
+        "pictures/4-ends.jpg"
+      ],
+      "port": {
+        "platforms": [],
+        "dashcam": false,
+        "firmware": {},
+        "extension": {
+          "version": 1,
+          "access": [
+            "python",
+            "hardware",
+            "display",
+            "audio",
+            "vehicle",
+            "driving"
+          ],
+          "service": {
+            "events": [
+              "startup",
+              "vehicle",
+              "onroad",
+              "offroad"
+            ],
+            "mode": "driving"
           },
-          {
-            "name": "Aurora",
-            "palette": {
-              "cardFill": "#072B31ED",
-              "cardBorder": "#56F3D3CB",
-              "text": "#E4FFFDFF"
+          "bindings": {
+            "road.render": {
+              "handler": "spot",
+              "when": "card"
             },
-            "roadColors": {
-              "large": {
-                "path": "#16D4AAFF",
-                "pathEdge": "#A2FFEEFF",
-                "laneLines": "#CFFFF3FF",
-                "pathMode": "color"
-              },
-              "compact": {
-                "path": "#16D4AAFF",
-                "pathEdge": "#A2FFEEFF",
-                "laneLines": "#CFFFF3FF",
-                "pathMode": "color"
-              }
-            },
-            "widgetColors": {
-              "large": {
-                "weather": {
-                  "cardFill": "#072B31ED",
-                  "cardBorder": "#56F3D3CB",
-                  "text": "#E4FFFDFF"
-                },
-                "cruise_limits": {
-                  "cardFill": "#072B31ED",
-                  "cardBorder": "#56F3D3CB",
-                  "text": "#E4FFFDFF"
-                },
-                "current_speed": {
-                  "text": "#56F3D3FF"
-                },
-                "clock": {
-                  "text": "#56F3D3FF"
-                }
-              },
-              "compact": {
-                "weather": {
-                  "cardFill": "#072B31ED",
-                  "cardBorder": "#56F3D3CB",
-                  "text": "#E4FFFDFF"
-                },
-                "max_speed": {
-                  "text": "#56F3D3FF"
-                },
-                "clock": {
-                  "text": "#56F3D3FF"
-                }
-              }
-            }
-          },
-          {
-            "name": "Solar",
-            "palette": {
-              "cardFill": "#301E17ED",
-              "cardBorder": "#FFBC72CB",
-              "text": "#FFF5DDFF"
-            },
-            "roadColors": {
-              "large": {
-                "path": "#FFA556FF",
-                "pathEdge": "#FFE3A3FF",
-                "laneLines": "#FFF2D0FF",
-                "pathMode": "color"
-              },
-              "compact": {
-                "path": "#FFA556FF",
-                "pathEdge": "#FFE3A3FF",
-                "laneLines": "#FFF2D0FF",
-                "pathMode": "color"
-              }
-            },
-            "widgetColors": {
-              "large": {
-                "weather": {
-                  "cardFill": "#301E17ED",
-                  "cardBorder": "#FFBC72CB",
-                  "text": "#FFF5DDFF"
-                },
-                "cruise_limits": {
-                  "cardFill": "#301E17ED",
-                  "cardBorder": "#FFBC72CB",
-                  "text": "#FFF5DDFF"
-                },
-                "current_speed": {
-                  "text": "#FFBC72FF"
-                },
-                "clock": {
-                  "text": "#FFBC72FF"
-                }
-              },
-              "compact": {
-                "weather": {
-                  "cardFill": "#301E17ED",
-                  "cardBorder": "#FFBC72CB",
-                  "text": "#FFF5DDFF"
-                },
-                "max_speed": {
-                  "text": "#FFBC72FF"
-                },
-                "clock": {
-                  "text": "#FFBC72FF"
-                }
-              }
-            }
-          },
-          {
-            "name": "Glacier",
-            "palette": {
-              "cardFill": "#0C203BED",
-              "cardBorder": "#78C8FFCB",
-              "text": "#EDF9FFFF"
-            },
-            "roadColors": {
-              "large": {
-                "path": "#4CABFFFF",
-                "pathEdge": "#BFEAFFFF",
-                "laneLines": "#EDF8FFFF",
-                "pathMode": "color"
-              },
-              "compact": {
-                "path": "#4CABFFFF",
-                "pathEdge": "#BFEAFFFF",
-                "laneLines": "#EDF8FFFF",
-                "pathMode": "color"
-              }
-            },
-            "widgetColors": {
-              "large": {
-                "weather": {
-                  "cardFill": "#0C203BED",
-                  "cardBorder": "#78C8FFCB",
-                  "text": "#EDF9FFFF"
-                },
-                "cruise_limits": {
-                  "cardFill": "#0C203BED",
-                  "cardBorder": "#78C8FFCB",
-                  "text": "#EDF9FFFF"
-                },
-                "current_speed": {
-                  "text": "#78C8FFFF"
-                },
-                "clock": {
-                  "text": "#78C8FFFF"
-                }
-              },
-              "compact": {
-                "weather": {
-                  "cardFill": "#0C203BED",
-                  "cardBorder": "#78C8FFCB",
-                  "text": "#EDF9FFFF"
-                },
-                "max_speed": {
-                  "text": "#78C8FFFF"
-                },
-                "clock": {
-                  "text": "#78C8FFFF"
-                }
-              }
-            }
-          },
-          {
-            "name": "Rose",
-            "palette": {
-              "cardFill": "#35172AED",
-              "cardBorder": "#FF96B8CB",
-              "text": "#FFF1F8FF"
-            },
-            "roadColors": {
-              "large": {
-                "path": "#F46DA4FF",
-                "pathEdge": "#FFD4E5FF",
-                "laneLines": "#FFF0F6FF",
-                "pathMode": "color"
-              },
-              "compact": {
-                "path": "#F46DA4FF",
-                "pathEdge": "#FFD4E5FF",
-                "laneLines": "#FFF0F6FF",
-                "pathMode": "color"
-              }
-            },
-            "widgetColors": {
-              "large": {
-                "weather": {
-                  "cardFill": "#35172AED",
-                  "cardBorder": "#FF96B8CB",
-                  "text": "#FFF1F8FF"
-                },
-                "cruise_limits": {
-                  "cardFill": "#35172AED",
-                  "cardBorder": "#FF96B8CB",
-                  "text": "#FFF1F8FF"
-                },
-                "current_speed": {
-                  "text": "#FF96B8FF"
-                },
-                "clock": {
-                  "text": "#FF96B8FF"
-                }
-              },
-              "compact": {
-                "weather": {
-                  "cardFill": "#35172AED",
-                  "cardBorder": "#FF96B8CB",
-                  "text": "#FFF1F8FF"
-                },
-                "max_speed": {
-                  "text": "#FF96B8FF"
-                },
-                "clock": {
-                  "text": "#FF96B8FF"
-                }
-              }
-            }
-          },
-          {
-            "name": "Lunar",
-            "palette": {
-              "cardFill": "#111316ED",
-              "cardBorder": "#D4DAE1CB",
-              "text": "#FFFFFFFF"
-            },
-            "roadColors": {
-              "large": {
-                "path": "#B2BCCAFF",
-                "pathEdge": "#F6FCFFFF",
-                "laneLines": "#E0E6EFFF",
-                "pathMode": "color"
-              },
-              "compact": {
-                "path": "#B2BCCAFF",
-                "pathEdge": "#F6FCFFFF",
-                "laneLines": "#E0E6EFFF",
-                "pathMode": "color"
-              }
-            },
-            "widgetColors": {
-              "large": {
-                "weather": {
-                  "cardFill": "#111316ED",
-                  "cardBorder": "#D4DAE1CB",
-                  "text": "#FFFFFFFF"
-                },
-                "cruise_limits": {
-                  "cardFill": "#111316ED",
-                  "cardBorder": "#D4DAE1CB",
-                  "text": "#FFFFFFFF"
-                },
-                "current_speed": {
-                  "text": "#D4DAE1FF"
-                },
-                "clock": {
-                  "text": "#D4DAE1FF"
-                }
-              },
-              "compact": {
-                "weather": {
-                  "cardFill": "#111316ED",
-                  "cardBorder": "#D4DAE1CB",
-                  "text": "#FFFFFFFF"
-                },
-                "max_speed": {
-                  "text": "#D4DAE1FF"
-                },
-                "clock": {
-                  "text": "#D4DAE1FF"
-                }
-              }
+            "navigation.speed": {
+              "handler": "slow",
+              "when": "slow"
             }
           }
-        ]
+        }
       },
       "files": [
         {
-          "path": "theme.json",
-          "size": 1081,
-          "sha256": "92f8a76c0ff5b5f2a410e3df6dc1204b42e49a6958fa94c5c9454ed2e255d175"
+          "path": "extension/hooks.py",
+          "size": 8037,
+          "sha256": "6fe7d5f604493968fbbc9d295453dc61e337ea28542800c333193da73cfd9ca9"
+        },
+        {
+          "path": "extension/large-left.wav",
+          "size": 215216,
+          "sha256": "1531e014d22fecc264943871620805da8084f5576c7663c85c4b67375474c86f"
+        },
+        {
+          "path": "extension/large-right.wav",
+          "size": 215080,
+          "sha256": "6082441178f9af2c0b2c4e04c600cfb85a94e8a00bc6224b3486a8a6b1e6b8ea"
+        },
+        {
+          "path": "extension/lengths.json",
+          "size": 6309,
+          "sha256": "1404805ca2899559d05eadf5e68e41860a3523a3eccc19bb16df3b1a8192ea7f"
+        },
+        {
+          "path": "extension/looking.wav",
+          "size": 114668,
+          "sha256": "600663ec02ef72308c0dde6cfe50f2002e2412f01a4c193db6cbe2b5ccd966ec"
+        },
+        {
+          "path": "extension/medium-left.wav",
+          "size": 224704,
+          "sha256": "5be63b83dabed2d76bef76cc94549142ec4f06ab072c6ed5ae34cb60de44dfc3"
+        },
+        {
+          "path": "extension/medium-right.wav",
+          "size": 222136,
+          "sha256": "ff255cb8befea5e1479edd8234bb697ea9379203a3dbc93abb90bbd132376248"
+        },
+        {
+          "path": "extension/net.json",
+          "size": 50757,
+          "sha256": "e80ee84126025c5cae8b0861efedf15b24acaad0f0bf851d9ff7c9b0b3b7238c"
+        },
+        {
+          "path": "extension/over.wav",
+          "size": 88912,
+          "sha256": "50029cef8118fa2e48ca284509b7ce6137a8955a1dd9d8d9686a442b177b78ab"
+        },
+        {
+          "path": "extension/service.py",
+          "size": 15994,
+          "sha256": "f0c27a38a7585a65c4c0bbdb16d196c358e9cfa51616bd32839df593e69b4d4b"
+        },
+        {
+          "path": "extension/tight-left.wav",
+          "size": 200664,
+          "sha256": "5e59300e12c9be6d9bb288e2fa36ffd42ad4a305839ca64231bf28974d4d9ccc"
+        },
+        {
+          "path": "extension/tight-right.wav",
+          "size": 193432,
+          "sha256": "1601a9156890e4b7dd59c5f35956b8eb540f739cd555a602ab1e3405be637f80"
+        },
+        {
+          "path": "pictures/1-cover.jpg",
+          "size": 122464,
+          "sha256": "c5700242653feacb0ebf95a81423513c30ce3da64ba180f9db34af86389e5620"
+        },
+        {
+          "path": "pictures/2-found.jpg",
+          "size": 162561,
+          "sha256": "ca35208edfeec3abeac2c5897b4bb1b7c80720587a666e7d1750556bc58e603d"
+        },
+        {
+          "path": "pictures/3-sizes.jpg",
+          "size": 80247,
+          "sha256": "92d45760ea57435cf0087e396ccb3f9f7a19493282b895bc83bf3121e6e2777d"
+        },
+        {
+          "path": "pictures/4-ends.jpg",
+          "size": 100008,
+          "sha256": "78e5e3433babfe41082916928eafcd1b6f9e193905d22db8d3c3bf2622729cb0"
         }
       ]
     }
   ],
-  "experimental": {
-    "dodge-intrepid": false,
-    "sad-trombone": false,
-    "starboard": false
-  },
   "categories": {
-    "dodge-intrepid": [
-      "Vehicle Specific"
-    ],
-    "sad-trombone": [
-      "Sounds"
-    ],
-    "starboard": [
-      "Themes"
+    "sweet-spot": [
+      "Driving",
+      "Utilities"
     ]
-  },
-  "issues": {
-    "dodge-intrepid": true,
-    "sad-trombone": true,
-    "starboard": true
   }
 }

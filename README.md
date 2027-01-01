@@ -1,19 +1,34 @@
-# Firestar’s Workshop
+# Sweet Spot
 
-This is the example repo that comes with ZeroG. If you removed it, go to **Galaxy → ZeroG → Sources**, pick **GitHub** and enter `firestar5683/ZeroG`.
+A parking finder for [StarPilot](https://github.com/StarPilotHQ/StarPilot), as a ZeroG module. In Galaxy, while parked: **ZeroG > Sources**, GitHub, `tsk-go/ZeroG@sweet-spot`.
 
-[**Make your own module**](HOWTO.md) · [Instructions for your AI agent](ZEROG_AGENT.md)
+[![Watch the film](docs/film.jpg)](https://github.com/tsk-go/ZeroG/raw/sweet-spot/docs/sweet-spot.mp4)
 
-| Module | What you're getting |
-| --- | --- |
-| [StarBoard](modules/starboard) | Six styles for the onroad screen and Galaxy. To mix panels, road colors and widgets, open **Installed** and tap **Settings** on StarBoard. |
-| [Sad Trombone](modules/sad-trombone) | Plays a sad trombone when you engage. Works with or without StarBoard. |
-| [Dodge Intrepid Port](modules/dodge-intrepid) | Install it and restart to add a 2003 Dodge Intrepid to the vehicle list. Yes, you can select it. No, it won't drive a Dodge Intrepid. Dashcam Mode only. Switch back to Auto before removing it. |
+*An animated film, a minute and a half with sound. Not a real drive.*
 
-## ZeroG Studio
+Tap the card on the road screen and your comma looks for parking with you. It looks at the parked cars on both sides of the street, measures every gap, and says "Large spot on the right. Take over." You always park yourself.
 
-From this folder, run `python3 zerog.py studio --starpilot ../StarPilot` and open the local link. Use the path to a StarPilot checkout you trust.
+- **For your own car.** The comma knows your car from its fingerprint. A spot is tight, medium or large for that car.
+- **Any one of these ends the search:** a tap, Reverse, or Park.
+- **Slow down while looking** is off until you turn it on. It only ever lowers the speed StarPilot aims at, gently, to about 15 mph and a bit less at a spot, never to a stop. StarPilot has to control the speed. Gas or brake pauses it. It needs a fresh picture and stays out of the way above 30 mph.
+- Every part has its own switch. With all of them off, StarPilot drives and looks the same as always.
+- No picture and no place is saved or sent. No steering, no Panda firmware.
 
-Try **API explorer → carState → vEgo** to build a dashboard. Studio generates the Python service and manifest. Use **Replay** to feed it sample data and **Manifest** to edit the listing and cards. [See how to preview it, check other releases and try it on your comma](HOWTO.md#zerog-studio).
+## Before you trust it
 
-[Make your own StarBoard theme](HOWTO.md#make-a-starboard-theme)
+Experimental. Tried on a PC with StarPilot's own code, **not on a road yet**.
+
+- It can't read parking signs, and it can miss a hydrant, a driveway or a bus stop. Always check before you park.
+- It can miss a spot or call one that isn't there. Night, rain and trucks are harder.
+- Gaps longer than about two cars are left out: they are mostly crossings.
+- It needs a car on both ends of the gap.
+
+## How it works
+
+Four times a second it cuts small pieces out of the road camera's picture, where the parked cars would be, and a small net answers "car or empty?" for each. The answers add up along the curb with the distance the car has driven. The net learned from comma's public road pictures ([comma10k](https://github.com/commaai/comma10k), MIT license). Car lengths come from Transport Canada's Canadian Vehicle Specifications. The voice is [Kokoro](https://huggingface.co/hexgrad/Kokoro-82M), Apache 2.0.
+
+## For developers
+
+`STARPILOT=<checkout> python3 -m pytest tests` drives it down made-up streets. `train/` has what trained the net. Run `python3 catalog.py` after every change.
+
+Every module here has its own branch. The tools and guides come from [firestar5683/ZeroG](https://github.com/firestar5683/ZeroG).

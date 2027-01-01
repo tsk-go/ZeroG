@@ -286,7 +286,7 @@ elif args.revision or args.platform or args.dashcam or args.draft:
 root = Path(__file__).resolve().parent
 if (root / "modules").is_symlink():
   raise ValueError("The modules directory cannot be a symlink")
-index = {"format": 1, "name": "Firestar’s Workshop", "modules": []}
+index = {"format": 1, "name": "Sweet Spot by tsk-go", "modules": []}
 formats = {}
 
 

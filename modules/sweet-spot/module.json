@@ -1,0 +1,101 @@
+{
+  "id": "sweet-spot",
+  "name": "Sweet Spot",
+  "version": "0.1.0",
+  "author": "tsk-go",
+  "experimental": true,
+  "categories": [
+    "Driving",
+    "Utilities"
+  ],
+  "description": "Finds you a parking spot. Tap the card on the road screen and it looks at the parked cars on both sides of the street, measures every gap, and tells you about one that fits your own car: tight, medium or large. You always park yourself.",
+  "notes": "0.1.0: first version. Tried on a PC only, not on a road yet. It can't read parking signs and can miss a hydrant, a driveway or a bus stop, so always check before you park. A tap, Reverse or Park ends the search. 'Slow down while looking' changes driving and is off until you turn it on: it only ever lowers the speed StarPilot aims at, gently, to about 15 mph, and needs StarPilot to control the speed. No steering, no Panda firmware. No picture and no place is saved or sent.",
+  "settings": [
+    {
+      "id": "voice",
+      "type": "toggle",
+      "label": "Say it out loud",
+      "description": "\"Large spot on the right. Take over.\"",
+      "default": true
+    },
+    {
+      "id": "card",
+      "type": "toggle",
+      "label": "Card on the road screen",
+      "description": "You start and stop the search with a tap on it. It makes room for alerts.",
+      "default": true
+    },
+    {
+      "id": "side",
+      "type": "select",
+      "label": "Card side",
+      "choices": [
+        "left",
+        "right"
+      ],
+      "default": "right"
+    },
+    {
+      "id": "left",
+      "type": "toggle",
+      "label": "Look on the left side, too",
+      "description": "For one-way streets.",
+      "default": true
+    },
+    {
+      "id": "smallest",
+      "type": "select",
+      "label": "Smallest spot to call out",
+      "description": "Measured for your own car.",
+      "choices": [
+        "tight",
+        "medium",
+        "large"
+      ],
+      "default": "tight"
+    },
+    {
+      "id": "slow",
+      "type": "toggle",
+      "label": "Slow down while looking",
+      "description": "Changes driving. About 15 mph, a bit less at a spot, never a full stop. Gas or brake pauses it. Restart to apply.",
+      "default": false
+    }
+  ],
+  "extension": {
+    "version": 1,
+    "access": [
+      "python",
+      "hardware",
+      "display",
+      "audio",
+      "vehicle",
+      "driving"
+    ],
+    "service": {
+      "events": [
+        "startup",
+        "vehicle",
+        "onroad",
+        "offroad"
+      ],
+      "mode": "driving"
+    },
+    "bindings": {
+      "road.render": {
+        "handler": "spot",
+        "when": "card"
+      },
+      "navigation.speed": {
+        "handler": "slow",
+        "when": "slow"
+      }
+    }
+  },
+  "pictures": [
+    "pictures/1-cover.jpg",
+    "pictures/2-found.jpg",
+    "pictures/3-sizes.jpg",
+    "pictures/4-ends.jpg"
+  ]
+}

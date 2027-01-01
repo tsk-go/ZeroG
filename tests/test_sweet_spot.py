@@ -1,0 +1,266 @@
+"""Sweet Spot on made-up streets: the gaps, the sizes, what starts and ends a search, and when it may slow down."""
+import importlib.util
+import json
+from pathlib import Path
+import struct
+import sys
+import time
+from types import SimpleNamespace as NS
+
+import numpy as np
+import pytest
+
+HERE = Path(__file__).parents[1] / "modules/sweet-spot/files/extension"
+
+
+def load(name):
+  spec = importlib.util.spec_from_file_location("sweet_" + name, HERE / f"{name}.py")
+  module = importlib.util.module_from_spec(spec)
+  spec.loader.exec_module(module)
+  return module
+
+
+S = load("service")
+S.np = np
+CAR = 5.0
+ROW = [(0, 30)]                                  # cars bumper to bumper, as one long car
+
+
+def street(*gaps, end=120):
+  """parked cars everywhere but in the gaps: (start, length)"""
+  cars, at = [], 0.
+  for start, length in gaps:
+    cars.append((at, start))
+    at = start + length
+  return [*cars, (at, end)]
+
+
+def drive(finder, cars, meters=70, speed=6., gear="drive", free=False, side=1, begin=0., blind=()):
+  """Four looks a second. Everything it said and every speed it asked for."""
+  said, speeds, t = [], [], begin
+  for i in range(int(meters / speed * 4)):
+    at, t = i * speed / 4, begin + i / 4
+    cells = None if i in blind else {side: [(a / 2, .9 if any(s <= at + a / 2 < e for s, e in cars) else .1) for a in range(12, 38)]}
+    finder.step(t, speed, gear, free, cells)
+    if finder.say:
+      said.append((finder.say, round(finder.found["start"], 1), round(finder.found["gap"], 1)))
+      finder.say = None
+    speeds.append(finder.ceiling)
+  return said, speeds
+
+
+def searching(**settings):
+  finder = S.Finder(settings, CAR)
+  assert finder.tap()
+  return finder
+
+
+@pytest.mark.parametrize("gap,name", [(5.5, None), (6, "tight"), (7, "medium"), (8, "large"), (20, None)])
+def test_sizes_are_for_this_car(gap, name):
+  said, _ = drive(searching(), street((40, gap)))
+  assert said == ([(f"{name}-right", 40., float(gap))] if name else [])
+
+
+def test_the_same_gap_is_smaller_for_a_longer_car():
+  assert S.size(7, 4.2) == "large" and S.size(7, 5.0) == "medium" and S.size(7, 6.1) == "tight" and S.size(7, 6.5) is None
+
+
+def test_a_spot_is_told_once_and_before_the_car_gets_there():
+  finder = searching()
+  told = []
+  for i in range(60):
+    at = i * 1.5
+    finder.step(i / 4, 6., "drive", False, {1: [(a / 2, .1 if 40 <= at + a / 2 < 48 else .9) for a in range(12, 38)]})
+    if finder.say:
+      told.append(40 - finder.travelled)
+      finder.say = None
+  assert len(told) == 1 and told[0] > 3
+
+
+def test_left_side():
+  said, _ = drive(searching(), street((40, 8)), side=-1)
+  assert said[0][0] == "large-left"
+
+
+def test_smallest_spot():
+  assert drive(searching(smallest="large"), street((40, 7)))[0] == []
+  assert len(drive(searching(smallest="medium"), street((40, 7)))[0]) == 1
+
+
+def test_an_open_end_is_no_spot():
+  assert drive(searching(), [(0, 40)])[0] == []             # the row ends: nobody parks behind it, maybe a crossing
+  assert drive(searching(), [(40, 120)])[0] == []
+
+
+def test_only_a_tap_starts_it():
+  finder = S.Finder({}, CAR)
+  assert drive(finder, street((40, 8)))[0] == [] and not finder.looking
+
+
+@pytest.mark.parametrize("gear", ["park", "reverse"])
+def test_park_or_reverse_ends_it(gear):
+  finder = searching()
+  finder.step(0., 0., gear, False, None)
+  assert not finder.looking
+
+
+def test_a_tap_ends_it():
+  finder = searching()
+  assert finder.tap() is False and not finder.looking
+
+
+def test_pedals_do_not_end_it_but_pause_the_slowing():
+  finder = searching(slow=True)
+  _, a = drive(finder, ROW, meters=12, free=True, speed=9.)
+  _, b = drive(finder, ROW, meters=12, free=False, speed=9., begin=2.)
+  _, c = drive(finder, ROW, meters=12, free=True, speed=9., begin=4.)
+  assert finder.looking and a[-1] is not None and b == [None] * len(b) and c[-1] is not None
+
+
+def test_slowing_is_off_until_turned_on():
+  assert set(drive(searching(), street((40, 8)), free=True)[1]) == {None}
+
+
+def test_slowing_is_gentle_and_never_a_stop():
+  _, speeds = drive(searching(slow=True), street((60, 8)), meters=90, speed=11., free=True)
+  asked = [v for v in speeds if v is not None]
+  assert max(a - b for a, b in zip(asked, asked[1:])) <= S.EASE / 4 + 1e-9
+  assert min(asked) >= S.NEAR > 4 and asked[0] <= 11
+
+
+def test_no_slowing_on_a_fast_road():
+  finder = searching(slow=True)
+  assert set(drive(finder, ROW, meters=40, speed=16., free=True)[1]) == {None} and finder.looking
+
+
+def test_no_slowing_without_a_fresh_picture():
+  _, speeds = drive(searching(slow=True), ROW, meters=60, speed=6., free=True, blind=range(10, 30))
+  assert speeds[9] is not None and set(speeds[15:30]) == {None} and speeds[32] is not None
+
+
+def test_a_long_pause_forgets_the_street():
+  finder = searching()
+  drive(finder, street((40, 8)), meters=20)
+  finder.step(100., 6., "drive", False, None)
+  assert not finder.curbs[1].odds and finder.looking
+
+
+def test_length_from_the_list_or_the_wheelbase():
+  known = json.loads((HERE / "lengths.json").read_text())
+  assert 240 < len(known) and all(3 < v < 7 for v in known.values())
+  assert S.car_length("SOMETHING_NEW", 2.7, known) == pytest.approx(4.59) and S.car_length("COMMA_BODY", .4, known) is None
+  assert S.Finder({}, None).tap() is False
+
+
+# ---- the eyes
+def test_a_point_lands_where_openpilot_puts_it():
+  from openpilot.common.transformations.camera import view_frame_from_device_frame
+  from openpilot.common.transformations.orientation import rot_from_euler
+  for rpy in ((0, 0, 0), (.01, .03, -.02), (-.02, -.05, .04)):
+    for side in (-3.1, 3.1):
+      p = view_frame_from_device_frame @ rot_from_euler(rpy) @ np.array([12., side, 1.22 - .75])
+      u, v = S.aim((1928, 1208), 2648., rpy, 1.22, 12., side, .75)
+      assert u == pytest.approx(964 + 2648 * p[0] / p[2], abs=.01) and v == pytest.approx(604 + 2648 * p[1] / p[2], abs=.01)
+
+
+@pytest.mark.parametrize("shape", [(1208, 1928), (760, 1344)])
+def test_both_cameras_see_far_enough(shape):
+  picture = np.random.default_rng(0).integers(0, 255, shape, np.uint8)
+  seen = S.read(picture, S.Net(HERE / "net.json"), (1, -1), (0., 0., 0.), 1.22)
+  assert set(seen) == {1, -1}
+  for cells in seen.values():
+    assert min(a for a, _ in cells) <= 10 and max(a for a, _ in cells) == 19 and all(0 <= p <= 1 for _, p in cells)
+
+
+# ---- the lower speed
+def hooks(monkeypatch, packet):
+  H = load("hooks")
+  monkeypatch.setitem(sys.modules, "openpilot.selfdrive.controls.plannerd", object())
+  H.SPEED["sock"] = NS(receive=lambda non_blocking: packet() if packet else None)
+  return H
+
+
+def planner(**car):
+  state = {"gasPressed": False, "brakePressed": False, "standstill": False, **car}
+  return {"carState": NS(**state), "carControl": NS(longActive=car.get("longActive", True))}
+
+
+CP = NS(openpilotLongitudinalControl=True, passive=False, dashcamOnly=False)
+
+
+def ask(H, stock=None, cruise=11., cp=CP, **car):
+  calls = []
+  out = H.slow(lambda *a, **k: calls.append(1) or stock, {}, planner(**car), cp, 0, cruise)
+  assert calls == [1]                            # StarPilot's own code runs once, always
+  return out
+
+
+def test_it_only_ever_lowers_the_speed(monkeypatch):
+  H = hooks(monkeypatch, lambda: H.CEILING.pack(time.monotonic_ns(), 7.))
+  assert ask(H) == 7. and ask(H, stock=5.) == 5. and ask(H, stock=9.) == 7. and ask(H, cruise=6.) is None
+
+
+@pytest.mark.parametrize("car", [{"gasPressed": True}, {"brakePressed": True}, {"standstill": True}, {"longActive": False}])
+def test_the_driver_comes_first(monkeypatch, car):
+  H = hooks(monkeypatch, lambda: H.CEILING.pack(time.monotonic_ns(), 7.))
+  assert ask(H, stock=10., **car) == 10. and ask(H, **car) is None
+
+
+@pytest.mark.parametrize("age,speed", [(2e9, 7.), (-1e9, 7.), (0, 1.), (0, 0.), (0, float("nan")), (0, 30.)])
+def test_old_or_odd_messages_change_nothing(monkeypatch, age, speed):
+  H = hooks(monkeypatch, lambda: H.CEILING.pack(int(time.monotonic_ns() - age), speed))
+  assert ask(H, cruise=40.) is None
+
+
+def test_silence_changes_nothing(monkeypatch):
+  assert ask(hooks(monkeypatch, None), stock=8.) == 8.
+
+
+def test_one_error_turns_it_off(monkeypatch):
+  def broken():
+    raise OSError
+  H = hooks(monkeypatch, broken)
+  assert ask(H, stock=8.) == 8. and H.SPEED["broken"]
+  H.SPEED["sock"] = NS(receive=lambda non_blocking: H.CEILING.pack(time.monotonic_ns(), 7.))
+  assert ask(H, stock=8.) == 8.
+
+
+def test_only_the_planner(monkeypatch):
+  H = hooks(monkeypatch, lambda: H.CEILING.pack(time.monotonic_ns(), 7.))
+  monkeypatch.delitem(sys.modules, "openpilot.selfdrive.controls.plannerd")
+  assert ask(H) is None
+
+
+# ---- the tap
+def test_a_tap_on_the_card_opens_nothing_else():
+  H, sent, passed = load("hooks"), [], []
+  own = NS(down=False, hit=lambda x, y: x < 100, tap=lambda: sent.append(1))
+  navigation = NS(press=lambda *a: passed.append("press"), release=lambda *a: passed.append("release"), cancel=lambda: passed.append("cancel"))
+  owner = NS(navigation=navigation)
+  H.listen(own, owner)
+  H.listen(own, owner)
+  assert navigation.press(50, 0, None) is True and navigation.release(50, 0, None) is None and sent == [1] and passed == []
+  navigation.press(500, 0, None), navigation.release(500, 0, None)
+  assert sent == [1] and passed == ["press", "release"]
+  navigation.press(50, 0, None), navigation.release(500, 0, None)
+  assert sent == [1]                             # the finger slid off the card
+
+
+def test_words_for_every_mood():
+  H = load("hooks")
+  assert H.words({"mood": "found", "size": "large", "side": "left", "ahead": 5}, False) == ("Large spot", "On the left")
+  assert H.words({"mood": "looking", "sees": False}, False)[1] == "Can't see yet" and H.words({"mood": "unknown"}, False) is None and H.words({}, False) is None
+  assert struct.calcsize("<Qf") == H.CEILING.size == S.CEILING.size
+
+
+def test_a_slow_comma_looks_less_often(monkeypatch):
+  m, clock = S.Module(NS(files=HERE, settings={})), [0.]
+  monkeypatch.setattr(S.time, "process_time", lambda: clock[0])
+  for now in range(0, 30, 4):
+    m.busy(float(now))
+    clock[0] += .12
+  assert m.every == 1
+  for now in range(32, 60, 4):
+    m.busy(float(now))
+    clock[0] += .5
+  assert m.every == 3
