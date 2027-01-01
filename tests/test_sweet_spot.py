@@ -201,7 +201,6 @@ def test_length_from_the_list_or_the_wheelbase():
   known = json.loads((HERE / "lengths.json").read_text())
   assert 240 < len(known) and all(3 < v < 7 for v in known.values())
   assert S.car_length("SOMETHING_NEW", 2.7, known) == pytest.approx(4.59) and S.car_length("COMMA_BODY", .4, known) is None
-  assert S.Finder({}, None).tap() is False
 
 
 # ---- the eyes
@@ -399,7 +398,7 @@ def on_a_four(monkeypatch, side="right", shape="wide", **changes):
   return drawn
 
 
-def movable(monkeypatch, placed=None, others=(), order=None, size="compact", shape="wide", **changes):
+def movable(monkeypatch, placed=None, others=(), order=None, size="compact", shape="wide", wide=54, **changes):
   """The card as Galaxy's Colors & Layout knows it, with StarPilot's own card code around ours. Returns what each of them drew."""
   monkeypatch.setitem(sys.modules, "openpilot.starpilot.ui.raylib", MagicMock())
   from openpilot.starpilot import zerog
@@ -438,7 +437,7 @@ def movable(monkeypatch, placed=None, others=(), order=None, size="compact", sha
     longitudinal_overridden=False), **changes})
   owner = NS(fonts=NS(profile=Screen(size)), alert=NS(fading=False), projection_viewport=None, navigation=Navigation())
   stock = zerog_views.Renderer([(item["manifest"], dict(view, layoutId=names[item["id"]])) for item in items for view in item["port"]["extension"]["views"]])
-  card = H.card({"side": "left", "shape": shape})     # the old setting for the side says nothing any more
+  card = H.card({"side": "left", "shape": shape, "size": wide})     # the old setting for the side says nothing any more
   card.sock = NS(send=lambda data: None)
   assert stock.road(lambda *a: card.road(lambda *b: "stock", {}, owner, state), {}, owner, state) == "stock"
   movable.card = card
@@ -503,6 +502,14 @@ def test_the_round_button_goes_where_the_card_was_dragged(monkeypatch):
   assert 156 <= left <= 190 and 42 <= top <= 90                          # a bit on StarPilot's speed: the nearest free place
 
 
+def test_the_size_slider(monkeypatch):
+  for wide in range(40, 66, 2):
+    for navigation in (None, object()):
+      (kind, (x, y, w, h)), = movable(monkeypatch, shape="round", wide=wide, navigation=navigation)
+      assert kind == "button" and w == h == wide and abs(x + w / 2 - 441) <= 1 and y + h == 231        # always the same corner
+  assert movable(monkeypatch, {"sweet-spot": (700, 600, True)}, shape="round", wide=64, size="large")[0][1][2] == 142
+
+
 def test_a_round_button_beside_another_modules_card(monkeypatch):
   other = ("other", "f" * 64, [{"id": "theirs", "surface": "road", "title": "Theirs", "position": "left"}])
   drawn = dict(movable(monkeypatch, {"sweet-spot": (165, 50, True), "other": (162, 45, True)}, [other], ["sweet-spot", "other"], shape="round"))
@@ -526,19 +533,125 @@ def test_no_name_is_used_twice(monkeypatch):
   assert {n for n in vars(type(card)) if not n.startswith("__")} & base == {"road", "paint"}
 
 
+class Comma:
+  """A made-up comma: its clock, and how long everything takes on it. StarPilot's own rule for a tenth of a core is checked all along."""
+  def __init__(self, monkeypatch, slow=1., look=.05, length=CAR):
+    self.now, self.work, self.slow, self.look, self.looks, self.said, self.start, self.worst, self.taps = 100., 1., slow, look, 0, [], None, 0., []
+    comma = self
+
+    class Thread:
+      def __init__(self, target, args, daemon):
+        self.job = target, args
+
+      def start(self):
+        target, args = self.job
+        target(*args)
+
+      def is_alive(self):
+        return False
+
+    class Messages:
+      ceiling = NS(send=lambda data: None)
+
+      def update(self):
+        pass
+
+      def get(self, name, age):
+        return {"carState": NS(vEgo=6., gearShifter="drive", gasPressed=False, brakePressed=False), "carControl": NS(longActive=False),
+                "extrinsicsCalibration": NS(calStatus="calibrated", rpyCalib=[0., 0., 0.], height=[1.2])}[name]
+
+      def road(self):
+        return None, 0., 1.
+
+    class Eye:
+      def __init__(self, net):
+        pass
+
+      def look(self, *asked):
+        comma.looks += 1
+        comma.work += comma.look
+        return {1: np.full((len(S.LINES), len(S.AHEAD)), .9)}
+    for name, guess in S.Loader.PIECES:
+      monkeypatch.setattr(S.Loader, name, lambda self, guess=guess: setattr(comma, "work", comma.work + guess * comma.slow))
+    monkeypatch.setattr(S, "threading", NS(Thread=Thread))
+    monkeypatch.setattr(S, "time", NS(monotonic=lambda: self.now, process_time=lambda: self.work, thread_time=lambda: self.work, monotonic_ns=time.monotonic_ns))
+    monkeypatch.setattr(S, "MODULE", None), monkeypatch.setattr(S, "TROUBLE", [])
+    monkeypatch.setattr(S, "Messages", Messages), monkeypatch.setattr(S, "Eye", Eye), monkeypatch.setattr(S, "Net", lambda file: None)
+    monkeypatch.setattr(S, "own_car", lambda files: length), monkeypatch.setattr(S, "play", lambda name, folder: self.said.append(name))
+    monkeypatch.setattr(S.Module, "start", lambda module: None)
+    monkeypatch.setattr(S.Module, "tapped", lambda module: bool(self.taps and self.taps.pop()))
+    self.context = NS(files=HERE, settings={})
+
+  def event(self, name, data=None):
+    out = S.handle(name, data or {}, self.context)
+    self.work += .002 * self.slow                # StarPilot's own part of it
+    if self.start is None:
+      self.start = self.now, self.work
+    if self.now - self.start[0] >= 10:
+      self.worst = max(self.worst, 100 * (self.work - self.start[1]) / (self.now - self.start[0]))
+      self.start = self.now, self.work
+    return out
+
+  def drive(self, seconds):
+    for _ in range(int(seconds * 4)):
+      self.now += .25
+      out = self.event("vehicle")
+    return out
+
+
 def test_the_wheel_button_starts_and_stops_it(monkeypatch):
-  said = []
-  monkeypatch.setattr(S, "MODULE", None)
-  monkeypatch.setattr(S, "Messages", lambda: NS())
-  monkeypatch.setattr(S, "own_car", lambda files: CAR)
-  monkeypatch.setattr(S, "play", lambda name, folder: said.append(name))
-  context = NS(files=HERE, settings={})
-  assert S.handle("shortcut", {"id": "look"}, context)["mood"] == "looking"
-  assert S.handle("shortcut", {"id": "other"}, context)["mood"] == "looking"
-  assert S.handle("shortcut", {"id": "look"}, context)["mood"] == "idle" and said == ["looking", "over"]
-  monkeypatch.setattr(S, "MODULE", None)
-  monkeypatch.setattr(S, "own_car", lambda files: None)        # a car it can't measure: nothing starts, nothing is said
-  assert S.handle("shortcut", {"id": "look"}, context)["mood"] == "unknown" and len(said) == 2
+  comma = Comma(monkeypatch)
+  assert comma.event("startup")["mood"] == "idle"
+  assert comma.event("shortcut", {"id": "look"})["mood"] == "looking"
+  assert comma.event("shortcut", {"id": "other"})["mood"] == "looking"
+  assert comma.event("shortcut", {"id": "look"})["mood"] == "idle" and comma.said == ["looking", "over"]
+
+
+def test_the_first_answer_needs_nothing_big():
+  """StarPilot waits 2 s for it, while the whole comma starts. 0.3.1 took a real comma 3.8 s."""
+  import subprocess
+  code = f"""import sys, types
+sys.path.insert(0, {str(HERE)!r})
+msgq = sys.modules["msgq"] = types.ModuleType("msgq"); msgq.sub_sock = lambda *a, **k: types.SimpleNamespace(receive=lambda non_blocking: None)
+import service
+context = types.SimpleNamespace(files={str(HERE)!r}, settings={{}})
+for event in ("startup", "onroad", "vehicle"): assert service.handle(event, {{}}, context) == {{"mood": "idle", "length": 0}}
+print([name for name in ("numpy", "capnp", "openpilot", "opendbc") if name in sys.modules])"""
+  assert subprocess.run([sys.executable, "-c", code], capture_output=True, text=True, check=True).stdout.strip() == "[]"
+
+
+@pytest.mark.parametrize("slow", [.1, 1., 1.6])
+def test_it_stays_inside_starpilots_limits_on_a_slow_comma(monkeypatch, slow):
+  comma = Comma(monkeypatch, slow, look=.05 * slow)
+  comma.event("startup")
+  assert comma.drive(3)["mood"] == "idle" and comma.work < 1.1           # nothing big while the comma starts
+  comma.taps.append(1)                                                   # somebody taps right away
+  out = comma.drive(1)
+  assert out["mood"] == "looking" and not out["sees"] and comma.looks == 0 and comma.said == ["looking"]
+  comma.drive(60)
+  before = comma.looks
+  out = comma.drive(60)
+  assert out["sees"] or slow > 1
+  assert (comma.looks - before) / 60 > min(3.9, .055 / comma.look)      # as often as it can
+  assert 0 < comma.worst < 9.5 and abs(out["work"] - 50 * slow) <= 1 and out["pace"] > 0
+  comma.taps.append(1)
+  assert comma.drive(1)["mood"] == "idle" and comma.said[-1] == "over"
+
+
+def test_a_car_it_cannot_measure(monkeypatch):
+  comma = Comma(monkeypatch, length=None)
+  comma.event("startup"), comma.drive(60)
+  comma.taps.append(1)
+  out = comma.drive(5)
+  assert out["mood"] == "looking" and not out["sees"] and comma.looks == 0          # it says that it can't see, and finds nothing
+
+
+def test_an_error_of_ours_does_not_end_the_module(monkeypatch):
+  comma = Comma(monkeypatch)
+  comma.event("startup")
+  monkeypatch.setattr(S, "Messages", lambda: 1 / 0)
+  comma.drive(60)
+  assert S.TROUBLE and comma.drive(600) == {"mood": "broken", "error": "ZeroDivisionError: division by zero"} and len(S.TROUBLE) == 4
 
 
 def test_words_for_every_mood():
@@ -546,21 +659,8 @@ def test_words_for_every_mood():
   assert H.words({"mood": "found", "size": "large", "side": "left", "ahead": 5}, False) == ("Large spot", "On the left, 15 ft")
   assert H.words({"mood": "found", "size": "tight", "side": "right", "ahead": 5.2}, True) == ("Tight spot", "On the right, 5 m")
   assert H.words({"mood": "found", "size": "tight", "side": "right", "ahead": 1}, False)[1] == "On the right" and H.words({"mood": "found", "size": "tight", "side": "right", "ahead": -2}, False)[1] == "Right here"
-  assert H.words({"mood": "looking", "sees": False}, False)[1] == "Can't see yet" and H.words({"mood": "unknown"}, False) is None and H.words({}, False) is None
+  assert H.words({"mood": "looking", "sees": False}, False)[1] == "Can't see yet" and H.words({}, False) is None and "Restart" in H.words({"mood": "broken"}, False)[1]
   assert struct.calcsize("<Qf") == H.CEILING.size == S.CEILING.size
-
-
-def test_a_slow_comma_looks_less_often(monkeypatch):
-  m, clock = S.Module(NS(files=HERE, settings={})), [0.]
-  monkeypatch.setattr(S.time, "process_time", lambda: clock[0])
-  for now in range(0, 30, 4):
-    m.busy(float(now))
-    clock[0] += .12
-  assert m.every == 1
-  for now in range(32, 60, 4):
-    m.busy(float(now))
-    clock[0] += .5
-  assert m.every == 3
 
 
 def test_every_sound_is_there_and_in_zerogs_format():

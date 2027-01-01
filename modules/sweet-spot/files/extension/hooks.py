@@ -10,6 +10,7 @@ MANIFEST = Path(__file__).parent.name
 CEILING = struct.Struct("<Qf")                   # the service's message: monotonic ns, m/s
 OLDEST = 1_200_000_000                           # ns: a message older than this is no reason to slow down
 LOWEST, HIGHEST = 4., 13.4                       # m/s it may ask for
+STOPPED = ("Worker stopped", "Worker error", "Timed out", "CPU limit", "Memory limit")       # StarPilot switched our search off for this drive
 GREEN, INK = (77, 240, 168), (4, 23, 15)
 ROUND = {"right": (414, 177, 54, 54), "left": (84, 177, 54, 54)}      # the round button's own corners on a comma four
 CARD = None
@@ -28,6 +29,8 @@ def words(data, metric):
     return "Looking", ("Slowing" if data.get("slowing") else "Both sides" if max(data.get("left") or [-1]) >= 0 else "Right side") if data.get("sees") else "Can't see yet"
   if mood == "idle":
     return "Find a spot", "Tap to look"
+  if mood == "broken":
+    return "Sweet Spot", "Stopped. Restart"
   return None
 
 
@@ -86,6 +89,7 @@ def card(settings):
       super().__init__(views)
       self.road_views = Asked(self.road_views)
       self.ours = next(((side, key) for side, key in dict(self.road_views).items() if key[0] == MANIFEST), None)
+      self.size = min(64, max(40, int(settings.get("size", 54))))
       self.round = self.ours is not None and settings.get("shape", "round") == "round"
 
     def road(self, next_call, settings, owner, state):
@@ -109,11 +113,12 @@ def card(settings):
       Galaxy only knows wide cards, so the button goes to the middle of the card that was dragged there."""
       side, key = self.ours
       four, (width, height) = profile == "compact", profile.size
-      size, rim = (54, 9) if four else (120, 30)
+      size, rim = (self.size, 9) if four else (round(self.size * 120 / 54), 30)
       if not four:
         width = int(state.viewport_width)
       x, y, w, h = layout(width, height, side, 0, road=True)
-      own = [ROUND[side], ROUND["left" if side == "right" else "right"]] if four else [(x + w // 2 - size // 2, max(rim, y + h // 2 - size // 2), size, size)]
+      corners = [[(x + 27 - wide // 2, 231 - wide, wide, wide) for x, _, _, _ in (ROUND["right"], ROUND["left"])] for wide in (size, 54)]
+      own = [corner for pair in corners for corner in (pair if side == "right" else pair[::-1])] if four else [(x + w // 2 - size // 2, max(rim, y + h // 2 - size // 2), size, size)]
       moved = state.customization["layouts"][profile].get(self.views[key].get("layoutId"))
       if moved:
         if not moved["enabled"]:
@@ -122,7 +127,7 @@ def card(settings):
         if four:
           moved = (x, y) != home                         # saving anything in Galaxy saves every place, also of what nobody touched
           if moved and x + w / 2 < width / 3:            # dragged to the left edge: then the left corner first
-            own = [ROUND["left"], ROUND["right"]]
+            own = [corner for pair in corners for corner in pair[::-1]]
         else:
           from openpilot.starpilot.ui.onroad_customization import ROAD_BASE_WIDTH
           x += (width - ROAD_BASE_WIDTH) // 2
@@ -152,7 +157,7 @@ def card(settings):
         status = services.read(directory / (MANIFEST + ".status"))
         at = status.get("updated")
         running = status.get("status") == "Running" and isinstance(at, (int, float)) and -.01 <= now - at <= 10
-        self.seen = services.read(directory / MANIFEST) if running else {}
+        self.seen = services.read(directory / MANIFEST) if running else {"mood": "broken"} if status.get("status") in STOPPED else {}
       lines = words(self.seen, bool(getattr(self.state, "metric", False)))
       if lines:
         self.bounds, self.drawn = bounds, time.monotonic()
@@ -223,7 +228,7 @@ def listen(own, owner):
 def draw(owner, data, lines, bounds, roles):
   from openpilot.starpilot.ui.raylib import rl
   x, y, w, h = bounds
-  fonts, found, idle = owner.fonts, data["mood"] == "found", data["mood"] == "idle"
+  fonts, found, idle = owner.fonts, data["mood"] == "found", data["mood"] in ("idle", "broken")
   green, ink = rl.Color(*GREEN, 255), rl.Color(*INK, 255)
   rl.draw_rectangle_rounded(rl.Rectangle(x, y, w, h), .36, 8, green if found else rl.Color(9, 12, 26, 232))
 
@@ -268,13 +273,14 @@ def draw(owner, data, lines, bounds, roles):
 
 
 def small(owner, data, bounds, roles, now, age, moving):
-  """The round button. Gray glass = off. A light going around = looking. Bright = a spot, with its size and side.
+  """The round button. Gray glass = off. A light going around = looking. Bright = a spot, with its size and side. Gray with a "!" = stopped.
   age: seconds since this began. Everything stays inside 1.12 x the button, so it never reaches StarPilot's own icons."""
   from openpilot.starpilot.ui.raylib import rl
   x, y, size, _ = bounds
   r, fonts = size / 2, owner.fonts
   middle, mood = rl.Vector2(x + r, y + r), data["mood"]
-  idle, found = mood == "idle", mood == "found"
+  broken, found = mood == "broken", mood == "found"
+  idle = mood == "idle" or broken
   blind = mood == "looking" and not data.get("sees")
   beat = .5 - .5 * math.cos(now * 2 * math.pi / 1.8) if moving else .6
 
@@ -320,6 +326,10 @@ def small(owner, data, bounds, roles, now, age, moving):
   if idle:
     ring(.84, .9, (128, 138, 178), 255)
     ring(.84, .9, (214, 222, 250), 210, 215., 325.)
+    if broken:
+      tall = int(r * 1.05)
+      fonts.draw("!", roles.BOLD, tall, x + r - fonts.measure("!", roles.BOLD, tall).width / 2, y + r - tall * .52, rl.Color(255, 190, 90, 255))
+      return
   else:
     ring(.78, .9, light, 255 if blind or not moving else 130)
     if moving and not blind:                     # the light going around, with a tail

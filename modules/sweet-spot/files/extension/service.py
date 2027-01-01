@@ -5,9 +5,10 @@ import math
 from pathlib import Path
 import struct
 import subprocess
+import threading
 import time
 
-np = None                                        # loaded with the first look: a module has 2 s to start
+np = None                                        # loaded later, see Loader
 NARROW = 0                                       # StarPilot's VisionStreamType of the road camera that looks far
 AHEAD = tuple(range(6, 21)) + tuple(range(22, 42, 2))      # meters ahead where a look can ask "car or street?"
 LINES = (2., 2.4, 2.8, 3.2, 3.6, 4.)             # meters beside our middle: cars don't all stand equally close to the lane
@@ -18,6 +19,7 @@ SIZES = ((.8, "tight"), (1.35, "medium"), (2.2, "large"))  # room beyond the car
 LOOK, NEAR, EASE, FAST = 6.7, 4.5, .6, 13.4      # m/s while looking, close to a spot; m/s2; no slowing and no spots above this speed
 FRESH = 1.                                       # seconds: an older picture is no reason to slow down
 TAP, SLOW = "sweetSpotTap", "sweetSpotSlow"
+WINDOW, MOST, SHARE = 10.5, .8, .07              # StarPilot stops a module at 1 s of work in 10 s: what we allow ourselves, and how much all the time
 CEILING = struct.Struct("<Qf")                   # monotonic ns, m/s
 RULES = json.loads((Path(__file__).parent / "rules.json").read_text())      # set with recorded drives
 
@@ -191,7 +193,7 @@ class Finder:
   def tap(self):
     was = self.looking
     self.stop()
-    self.looking = not was and self.length is not None
+    self.looking = not was
     return self.looking
 
   def ask(self, sides):
@@ -340,7 +342,6 @@ class Messages:
     from openpilot.cereal import messaging
     self.m = messaging
     self.socks = {name: messaging.sub_sock(name, conflate=True) for name in ("carState", "carControl", "extrinsicsCalibration", "drivingModelData")}
-    self.tap = messaging.sub_sock(TAP, conflate=True)
     self.ceiling = messaging.pub_sock(SLOW)
     self.now = {}
 
@@ -365,10 +366,6 @@ class Messages:
     if len(x) < 5 or len(x) != len(y) or not np.isfinite(x).all() or not np.isfinite(y).all() or x[-1] < 12 or (np.diff(x) < 0).any():
       return None, 0., line
     return (x, y), None if abs(np.interp(12, x, y)) > 2.5 else float(np.interp(15, x, y)) if x[-1] > 15 else 0., line
-
-  def tapped(self):
-    raw = self.tap.receive(non_blocking=True)
-    return raw is not None and len(raw) == 8 and 0 <= time.monotonic_ns() - struct.unpack("<Q", raw)[0] < 1_500_000_000
 
 
 def own_car(files):
@@ -401,62 +398,138 @@ def play(name, folder):
       PLAYER = None
 
 
+class Budget:
+  """StarPilot switches a module off that works more than a tenth of a core's time. A comma is many times slower than a PC, so this keeps count."""
+  def __init__(self):
+    self.marks, self.credit = [(time.monotonic(), time.process_time())], 0.
+
+  def note(self):
+    now, work = time.monotonic(), time.process_time()
+    at, before = self.marks[-1]
+    self.credit = min(.15, self.credit + (now - at) * SHARE - (work - before))
+    self.marks.append((now, work))
+    while len(self.marks) > 2 and self.marks[1][0] < now - WINDOW:
+      self.marks.pop(0)
+
+  def used(self):
+    """Seconds of work in the last ten seconds."""
+    return self.marks[-1][1] - self.marks[0][1]
+
+  def room(self, work):
+    return self.used() + work <= MOST
+
+
+class Loader:
+  """What the search needs takes a comma a second or two to load, and StarPilot gives a module 2 s for an answer. So it is loaded in pieces,
+  beside the answers and well apart, long before the first tap."""
+  PIECES = (("numbers", .5), ("library", .2), ("messages", .5), ("car", .3))              # and about how many seconds of work each is on a comma
+
+  def __init__(self):
+    self.left, self.thread, self.error, self.pace = list(self.PIECES), None, None, 1.
+    self.due = time.monotonic() + 5              # not in the first seconds: everything else on the comma starts then, too
+
+  def numbers(self):
+    global np
+    import numpy
+    np = numpy
+
+  def library(self):
+    import capnp  # noqa: F401
+
+  def messages(self):
+    from openpilot.cereal import messaging  # noqa: F401
+
+  def car(self):
+    from openpilot.common.params import Params  # noqa: F401
+    from opendbc.car.structs import car  # noqa: F401
+    from msgq.visionipc import VisionIpcClient  # noqa: F401
+
+  def run(self, name, guess):
+    before = time.thread_time()
+    try:
+      getattr(self, name)()
+    except Exception as error:
+      self.error = error
+    self.pace = min(2., max(.02, (time.thread_time() - before) / guess))
+
+  def done(self, budget):
+    """Loads the next piece when there is room for it. True when everything is there."""
+    if self.thread is not None:
+      if self.thread.is_alive():
+        return False
+      self.thread, self.due = None, time.monotonic()
+      if self.error is not None:
+        raise self.error
+    if not self.left:
+      return True
+    name, guess = self.left[0]
+    late = time.monotonic() - self.due
+    if late >= 0 and budget.room(guess * self.pace) or late > WINDOW:
+      self.left.pop(0)
+      self.thread = threading.Thread(target=self.run, args=(name, guess), daemon=True)
+      self.thread.start()
+    return False
+
+
 class Module:
   def __init__(self, context):
     self.files, self.settings = context.files, context.settings
-    self.messages, self.finder, self.eye = None, None, None
-    self.every, self.turn, self.meter = 1, 0, None
+    self.taps, self.messages, self.eye, self.asked = None, None, None, -1e9
+    self.finder, self.budget, self.loader = Finder(self.settings, None), Budget(), Loader()
+    self.cost, self.looks, self.began, self.pace = None, 0, 0., 0.
 
   def start(self):
-    """At the very beginning, so that its cost isn't added to the first looks."""
-    self.messages, self.finder = Messages(), Finder(self.settings, own_car(self.files))
+    """StarPilot gives a module 2 s for its first answer, just when the whole comma starts. So this does next to nothing."""
+    import msgq
+    self.taps = msgq.sub_sock(TAP, conflate=True)
+
+  def tapped(self):
+    raw = self.taps.receive(non_blocking=True)
+    return raw is not None and len(raw) == 8 and 0 <= time.monotonic_ns() - struct.unpack("<Q", raw)[0] < 1_500_000_000
 
   def toggle(self):
-    """A tap on the card or the driver's own wheel button: start looking, or stop."""
-    if self.messages is None:
-      self.start()
-    f = self.finder
-    f.length = own_car(self.files) or f.length   # by now the car has told its name
-    looking = f.tap()
-    if self.settings.get("voice", True) and f.length:
+    """A tap on the button or the driver's own wheel button: start looking, or stop."""
+    looking = self.finder.tap()
+    self.looks, self.began = 0, time.monotonic()
+    if self.settings.get("voice", True):
       play("looking" if looking else "over", self.files)
 
-  def busy(self, now):
-    """ZeroG stops a module at 10 % of a core. On a slow comma it looks less often instead."""
-    spent = time.process_time()
-    if self.meter is None:
-      self.meter = now, spent
-    elif now - self.meter[0] >= 2:
-      self.every = min(3, self.every + (100 * (spent - self.meter[1]) / (now - self.meter[0]) > 6))
-      self.meter = now, spent
+  def ready(self):
+    """Is everything loaded, and has the car told its name? A tap before that isn't lost: it looks as soon as it can."""
+    if not self.loader.done(self.budget):
+      return False
+    if self.messages is None:
+      self.messages = Messages()                 # here and not beside: StarPilot's message queues remember the thread
+    if self.finder.length is None and time.monotonic() - self.asked > 5:
+      self.asked = time.monotonic()
+      self.finder.length = own_car(self.files)
+    return self.finder.length is not None
 
   def vehicle(self):
-    global np
-    if self.messages is None:
-      return self.start()
-    m, f = self.messages, self.finder
-    m.update()
-    if m.tapped():
+    self.budget.note()
+    if self.tapped():
       self.toggle()
-    if not f.looking:
-      self.eye, self.meter = None, None          # let go of the camera
+    f = self.finder
+    if not self.ready() or not f.looking:
+      self.eye = None                            # let go of the camera
       return
-    if np is None:
-      import numpy as np
-      return
+    m = self.messages
+    m.update()
     car, control, mount = m.get("carState", .5), m.get("carControl", .5), m.get("extrinsicsCalibration", 30.)
     if car is None:
       f.ceiling = None
       return
-    self.busy(time.monotonic())
-    self.turn += 1
     seen, bend, line = None, 0., 0.
-    if self.turn % self.every == 0 and mount is not None and str(mount.calStatus) == "calibrated" and len(mount.rpyCalib) == 3:
+    # as often as it can: four times a second, or less on a slow comma
+    if self.budget.credit > 0 and self.budget.room(self.cost or .05) and mount is not None and str(mount.calStatus) == "calibrated" and len(mount.rpyCalib) == 3:
+      before = time.process_time()
       if self.eye is None:
         self.eye = Eye(Net(Path(self.files) / "net.json"))
       way, bend, line = m.road()
       sides = (1, -1) if self.settings.get("left", True) and line <= RULES["line"] else (1,)
       seen = self.eye.look(f.ask(sides), tuple(mount.rpyCalib), mount.height[0] if len(mount.height) else CAMERA, way)
+      spent = time.process_time() - before
+      self.cost, self.looks = spent if self.cost is None else .8 * self.cost + .2 * spent, self.looks + 1
     free = control is not None and control.longActive and not car.gasPressed and not car.brakePressed
     f.step(time.monotonic(), car.vEgo, str(car.gearShifter), free, seen, bend, line)
     if f.say:
@@ -468,31 +541,40 @@ class Module:
 
   def output(self):
     f = self.finder
-    if f is None:
-      return {"mood": "idle"}
+    out = {"mood": "looking" if f.looking else "idle", "length": round(f.length or 0, 2)}
+    if self.cost is not None:                    # how fast this comma is: milliseconds of work per look, looks a second in this search
+      out["work"] = round(1000 * self.cost)
+      if f.looking and time.monotonic() - self.began > 3:
+        self.pace = round(self.looks / (time.monotonic() - self.began), 1)
+      out["pace"] = self.pace
     if not f.looking:
-      return {"mood": "idle" if f.length else "unknown", "length": round(f.length or 0, 2)}
-    out = {"mood": "looking", "length": round(f.length, 2), "sees": time.monotonic() - f.seen < FRESH, "slowing": f.ceiling is not None,
-           "right": f.curbs[1].strip(f.travelled) if 1 in f.curbs else [], "left": f.curbs[-1].strip(f.travelled) if -1 in f.curbs else []}
+      return out
+    out.update(sees=time.monotonic() - f.seen < FRESH, slowing=f.ceiling is not None,
+               right=f.curbs[1].strip(f.travelled) if 1 in f.curbs else [], left=f.curbs[-1].strip(f.travelled) if -1 in f.curbs else [])
     if f.found:
       out.update(mood="found", size=f.found["size"], side="right" if f.found["side"] > 0 else "left",
                  gap=round(f.found["gap"], 1), ahead=round(f.found["start"] - f.travelled, 1))
     return out
 
 
-MODULE = None
+MODULE, TROUBLE = None, []
 
 
 def handle(event, data, context):
+  """One event from StarPilot. An error of ours must not end the module: StarPilot would never start it again. It starts over, three times at most."""
   global MODULE
-  if MODULE is None:
-    MODULE = Module(context)
-  if event == "startup":
-    MODULE.start()
-  elif event == "shortcut" and data.get("id") == "look":
-    MODULE.toggle()
-  elif event == "vehicle":
-    MODULE.vehicle()
-  elif event == "offroad":
-    MODULE = Module(context)
-  return MODULE.output()
+  if TROUBLE and (len(TROUBLE) > 3 or time.monotonic() - TROUBLE[-1][0] < 10):
+    return {"mood": "broken", "error": TROUBLE[-1][1]}
+  try:
+    if MODULE is None or event == "offroad":
+      MODULE = Module(context)
+      MODULE.start()
+    if event == "shortcut" and data.get("id") == "look":
+      MODULE.toggle()
+    elif event == "vehicle":
+      MODULE.vehicle()
+    return MODULE.output()
+  except Exception as error:
+    MODULE = None
+    TROUBLE.append((time.monotonic(), f"{type(error).__name__}: {error}"[:160]))
+    return {"mood": "broken", "error": TROUBLE[-1][1]}

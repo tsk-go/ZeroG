@@ -10,7 +10,7 @@ Tap the button on the road screen and your comma looks for parking with you. It 
 
 - **For your own car.** The comma knows your car from its fingerprint. A spot is tight, medium or large for that car.
 - **Your own button.** Start and stop it with a steering wheel button instead of the screen. In Galaxy, open **Wheel Controls > Set up**, pick **Find a spot: start or stop** under ZeroG, then assign that Quick Select number to a button.
-- **A small round button.** Gray is off. A light going around means it looks. Bright green with S, M or L and an arrow is a spot. On a comma four it sits in the bottom right corner, also while directions run. If you like words better, pick the wide card in the settings.
+- **A small round button.** Gray is off. A light going around means it looks. Bright green with S, M or L and an arrow is a spot. An exclamation mark means the search has stopped until the next restart. The size is a setting. On a comma four it sits in the bottom right corner, also while directions run. If you like words better, pick the wide card in the settings.
 - **Put it where you like.** In Galaxy, open **Colors & Layout** and drag **ZeroG · Sweet Spot**. Galaxy shows a wide card there, and the round button goes to its middle. If something is in the way, it takes the nearest free place or its corner. Dragging needs StarPilot's `testing` from January 1, 2027 or newer. StarPilot has room for one module card per side, and this one takes the right.
 - **Any one of these ends the search:** a tap, your button, Reverse, or Park.
 - **Slow down while looking** is off until you turn it on. It only ever lowers the speed StarPilot aims at, gently, to about 15 mph and a bit less at a spot, never to a stop. StarPilot has to control the speed. Gas or brake pauses it. It needs a fresh picture and stays out of the way above 30 mph.
@@ -19,7 +19,7 @@ Tap the button on the road screen and your comma looks for parking with you. It 
 
 ## Before you trust it
 
-Experimental. Tried on a PC with StarPilot's own code and with recorded drives, **not in a car yet**.
+Experimental. Tried on a PC with StarPilot's own code and with recorded drives, **not on a real street yet**. The numbers below are for four looks a second, which the PC manages. StarPilot gives a module a tenth of a core, so a comma may look less often, and with half the looks it finds about half the spots.
 
 On recorded drives (44 minutes of streets, comma 3X and comma four): on the streets with parked cars it found 16 of the 25 spots a 17 ft car fits in, and the length was off by 4.5 ft on average. On the right side it never called a spot that wasn't there. On the left side it did twice. It learned the night from pictures, but there was no street with parked cars among the night drives.
 
