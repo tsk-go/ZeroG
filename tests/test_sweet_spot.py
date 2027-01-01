@@ -339,7 +339,7 @@ def real_card(monkeypatch):
   """The card as it really is on the comma: on top of StarPilot's own card class. Only the drawing is left out."""
   monkeypatch.setitem(sys.modules, "openpilot.starpilot.ui.presentation", NS(FontRole=NS(BOLD=0)))
   H = load("hooks")
-  card, owner, sent = H.card({"side": "right"}), NS(navigation=Navigation()), []
+  card, owner, sent = H.card({}), NS(navigation=Navigation()), []
   monkeypatch.setattr(type(card), "tap", lambda self: sent.append(1))
   card.drawn = time.monotonic()
   H.listen(card, owner)
@@ -408,7 +408,7 @@ def test_a_press_goes_the_way_of_starpilots_wheel_buttons(monkeypatch, tmp_path,
     ours = NS(token=f"{H.MANIFEST}:77", invoke=lambda: asked.append("ours") or True)
     return {"a": NS(token="somebody:77", invoke=lambda: asked.append("theirs")), **({"b": ours} if offered else {})}
   monkeypatch.setattr(zerog_shortcuts, "shortcuts", shortcuts)
-  card, owner = H.card({"side": "right"}), NS(navigation=Navigation())
+  card, owner = H.card({}), NS(navigation=Navigation())
   H.listen(card, owner)
   card.bounds, card.drawn = (414, 177, 54, 54), time.monotonic()
   assert owner.navigation.press(441, 204, None) is True and card.touch > 0
@@ -429,55 +429,24 @@ def test_a_failed_touch_shows_on_the_button(monkeypatch, tmp_path):
   assert card.broken and "ZeroDivisionError" in services.read(next(tmp_path.glob("*.button")))["error"]
 
 
-def on_a_four(monkeypatch, side="right", shape="wide", **changes):
-  """Where the card or the button is on a comma four, asked from StarPilot's own code. Only the drawing is left out."""
-  monkeypatch.setitem(sys.modules, "openpilot.starpilot.ui.raylib", MagicMock())      # the drawing library, missing on most PCs
-  from openpilot.starpilot.software import zerog_services as services
-  from openpilot.starpilot.ui.onroad_customization import default_document
-  from openpilot.starpilot.ui.onroad_state import AlertSize
-  monkeypatch.setitem(sys.modules, "openpilot.starpilot.ui.presentation", NS(FontRole=NS(BOLD=0)))
-  monkeypatch.setattr(services, "current", lambda: Path("/nowhere"))
-  monkeypatch.setattr(services, "read", lambda path: {"status": "Running", "updated": time.monotonic()} if str(path).endswith(".status") else {"mood": "idle"})
-  H, drawn = load("hooks"), []
-  monkeypatch.setattr(H, "draw", lambda owner, data, lines, bounds, roles: drawn.append(("card", bounds)))
-  monkeypatch.setattr(H, "small", lambda owner, data, bounds, *rest: drawn.append(("button", bounds)))
-
-  class Four(str):
-    size = 536, 240
-  layout = default_document()
-  layout["layouts"]["compact"]["speed_limit"].update(changes.pop("box", {}))
-  state = NS(**{**dict(alert=NS(size=AlertSize.NONE, critical=False, user_prompt=False, visual_alert=False), border_signals=None, signal_prompt=None,
-    customization=layout, quick_select_open=False, slc_prompt_open=False, reversing=False, reverse_driver_camera=False, metric=False, navigation=object(),
-    appearance=NS(camera_view=None), viewport_width=536, speed_limit=NS(action_enabled=False), longitudinal_active=False, longitudinal_overridden=False), **changes})
-  monkeypatch.setattr("openpilot.starpilot.ui.onroad_state.manual_slc_confirmation", lambda *a: False)
-  owner = NS(fonts=NS(profile=Four("compact")), alert=NS(fading=False), projection_viewport=None, navigation=Navigation())
-  card = H.card({"side": side, "shape": shape})
-  assert card.road(lambda *a: "stock", {"side": side}, owner, state) == "stock"
-  assert card.bounds == (drawn[0][1] if drawn else None)
-  return drawn
-
-
-def movable(monkeypatch, placed=None, others=(), order=None, size="compact", shape="wide", wide=54, **changes):
-  """The card as Galaxy's Colors & Layout knows it, with StarPilot's own card code around ours. Returns what each of them drew."""
+def movable(monkeypatch, placed=None, others=(), order=None, size="compact", side="right", box=None, projection=None, obstacles=(), **changes):
+  """The button as Galaxy's Colors & Layout knows it, with StarPilot's own card code around ours. Returns what each of them drew."""
   monkeypatch.setitem(sys.modules, "openpilot.starpilot.ui.raylib", MagicMock())
   from openpilot.starpilot import zerog
   from openpilot.starpilot.software import zerog_extensions as ext, zerog_services as services, zerog_views
   from openpilot.starpilot.ui.onroad_customization import default_document
   from openpilot.starpilot.ui.onroad_state import AlertSize
-  if not hasattr(ext, "road_card_id"):
-    pytest.skip("this StarPilot has no movable cards")
   monkeypatch.setitem(sys.modules, "openpilot.starpilot.ui.presentation", NS(FontRole=NS(BOLD=0)))
   monkeypatch.setattr("openpilot.starpilot.ui.onroad_state.manual_slc_confirmation", lambda *a: False)
   monkeypatch.setattr(services, "current", lambda: Path("/nowhere"))
   monkeypatch.setattr(services, "read", lambda path: {"status": "Running", "updated": time.monotonic()} if str(path).endswith(".status") else {"mood": "idle"})
   H, drawn = load("hooks"), []
-  monkeypatch.setattr(H, "draw", lambda owner, data, lines, bounds, roles: drawn.append(("card", bounds)))
   monkeypatch.setattr(H, "small", lambda owner, data, bounds, *rest: drawn.append(("button", bounds)))
   monkeypatch.setattr(zerog_views.Renderer, "paint", lambda self, owner, key, bounds, now, **k: drawn.append((key[1], bounds)))
 
   def installed(name, manifest, views, **settings):
     return dict(id=name, source="owner/repo", manifest=manifest, enabled=True, settingValues=settings, port={"extension": {"views": views}})
-  ours = installed("sweet-spot", H.MANIFEST, json.loads((HERE.parents[1] / "module.json").read_text())["extension"]["views"], card=True)
+  ours = installed("sweet-spot", H.MANIFEST, [dict(view, position=side) for view in json.loads((HERE.parents[1] / "module.json").read_text())["extension"]["views"]], card=True)
   items = [ours, *(installed(*other) for other in others)]
   monkeypatch.setattr(zerog, "read_state", lambda root: {"installed": items})
   names = {item["id"]: ext.road_card_id(item, item["port"]["extension"]["views"][0]) for item in items}
@@ -486,102 +455,101 @@ def movable(monkeypatch, placed=None, others=(), order=None, size="compact", sha
     pass
   Screen.size = (536, 240) if size == "compact" else (2160, 1080)
   layout = default_document()
-  for name, (x, y, enabled) in (placed or {}).items():
-    layout["layouts"][size][names[name]] = {"x": x, "y": y, "enabled": enabled}
+  if box:
+    layout["layouts"][size]["speed_limit"].update(box)
+  for name, (x, y, *more) in (placed or {}).items():
+    layout["layouts"][size][names[name]] = {"x": x, "y": y, "enabled": False not in more, **{"size": n for n in more if n is not False}}
+  if projection:
+    layout["projectionObstacles"] = list(obstacles)
   if order:
     layout["widgetOrder"] = {size: [names.get(name, name) for name in order]}
   state = NS(**{**dict(alert=NS(size=AlertSize.NONE, critical=False, user_prompt=False, visual_alert=False), border_signals=None, signal_prompt=None,
     customization=layout, quick_select_open=False, slc_prompt_open=False, reversing=False, reverse_driver_camera=False, metric=False, navigation=None,
     appearance=NS(camera_view=None), viewport_width=Screen.size[0], speed_limit=NS(action_enabled=False), longitudinal_active=False,
     longitudinal_overridden=False), **changes})
-  owner = NS(fonts=NS(profile=Screen(size)), alert=NS(fading=False), projection_viewport=None, navigation=Navigation())
+  owner = NS(fonts=NS(profile=Screen(size)), alert=NS(fading=False), projection_viewport=projection, navigation=Navigation())
   stock = zerog_views.Renderer([(item["manifest"], dict(view, layoutId=names[item["id"]])) for item in items for view in item["port"]["extension"]["views"]])
-  card = H.card({"side": "left", "shape": shape, "size": wide})     # the old setting for the side says nothing any more
+  card = H.card({"side": "left", "shape": "wide", "size": 64})      # settings of older versions say nothing any more
   assert stock.road(lambda *a: card.road(lambda *b: "stock", {}, owner, state), {}, owner, state) == "stock"
+  assert card.bounds == next((bounds for what, bounds in drawn if what == "button"), None)
   movable.card = card
   return drawn
 
 
-def test_the_card_goes_where_it_was_dragged(monkeypatch):
-  assert movable(monkeypatch) == [("card", (162, 102, 142, 42))]                                    # once, and not StarPilot's plain one beside it
-  assert movable(monkeypatch, {"sweet-spot": (172, 40, True)}) == [("card", (172, 40, 142, 42))]
-  assert movable(monkeypatch, {"sweet-spot": (700, 600, True)}, size="large") == [("card", (850, 600, 254, 72))]
-  assert movable(monkeypatch, {"sweet-spot": (700, 600, True)}, size="large", navigation=object()) == [("card", (850, 600, 254, 72))]
-  assert movable(monkeypatch, {"sweet-spot": (6, 6, True)}) == []                                   # on StarPilot's own speed: no
-  assert movable(monkeypatch, {"sweet-spot": (172, 40, True)}, order=["backdrop"], navigation=object()) == []      # Galaxy draws it there itself
+CORNER, LEFT = [("button", (414, 177, 54, 54))], [("button", (84, 177, 54, 54))]
 
 
-def test_switched_off_in_the_editor_means_off(monkeypatch):
+@pytest.mark.parametrize("navigation", [None, object()])
+def test_untouched_it_stays_in_its_corner(monkeypatch, navigation):
+  """On a comma four, with and without directions: StarPilot's own place for it is the middle of the lane."""
+  assert movable(monkeypatch, navigation=navigation) == CORNER
+  for saved in ((246, 104, 54), (162, 102), (162, 102, 54)):             # saved along with something else, now or by an older StarPilot
+    assert movable(monkeypatch, {"sweet-spot": saved}, navigation=navigation) == CORNER
+  assert movable(monkeypatch, side="left", navigation=navigation) == movable(monkeypatch, {"sweet-spot": (166, 42, 54)}, side="left", navigation=navigation) == LEFT
+  assert movable(monkeypatch, box={"y": 29}, navigation=navigation) == CORNER
+  assert movable(monkeypatch, box={"y": 60}, navigation=navigation) == LEFT          # something is there: the other corner
+
+
+def test_it_goes_where_it_was_dragged_in_the_size_from_galaxy(monkeypatch):
+  for wide in (24, 40, 54, 70, 90):
+    assert movable(monkeypatch, {"sweet-spot": (165, 50, wide)}) == [("button", (165, 50, wide, wide))]
+  assert movable(monkeypatch, {"sweet-spot": (180, 60)}) == [("button", (180, 60, 54, 54))]                    # from before the update: there is no size yet
+  assert movable(monkeypatch, {"sweet-spot": (422, 186, 54)}) == [("button", (422, 186, 54, 54))]              # the edge
   for navigation in (None, object()):
-    assert movable(monkeypatch, {"sweet-spot": (172, 40, False)}, navigation=navigation) == []
+    for wide in (24, 96, 240):
+      assert movable(monkeypatch, {"sweet-spot": (700, 400, wide)}, size="large", navigation=navigation) == [("button", (850, 400, wide, wide))]
+    assert movable(monkeypatch, size="large", navigation=navigation) == [("button", (1092, 64, 96, 96))]
+  assert movable(monkeypatch, {"sweet-spot": (700, 400, 96)}, size="large", viewport_width=1860) == [("button", (700, 400, 96, 96))]
 
 
-def test_the_button_during_directions_keeps_to_the_cards_side(monkeypatch):
-  assert movable(monkeypatch, {"sweet-spot": (300, 60, True)}, navigation=object()) == [("button", (414, 177, 54, 54))]
-  assert movable(monkeypatch, {"sweet-spot": (20, 60, True)}, navigation=object()) == [("button", (84, 177, 54, 54))]
-  assert movable(monkeypatch, {"sweet-spot": (162, 102, True)}, navigation=object()) == [("button", (414, 177, 54, 54))]     # saved, but never touched
+def test_untouched_but_bigger_or_smaller(monkeypatch):
+  for wide in (24, 40, 64, 70):
+    (_, (x, y, w, h)), = movable(monkeypatch, {"sweet-spot": (246, 104, wide)})
+    assert w == h == wide and abs(x + w / 2 - 441) <= 1 and y + h == 231             # always the same corner
+  assert movable(monkeypatch, {"sweet-spot": (246, 104, 72)})[0][1][2] == 72              # too big for the corner: still as big as asked for
+  assert movable(monkeypatch, {"sweet-spot": (246, 104, 120)}, navigation=object()) == CORNER      # only directions on everything make it small
+
+
+def test_directions_on_top_of_it_send_it_to_a_corner(monkeypatch):
+  assert movable(monkeypatch, {"sweet-spot": (300, 60, 54)}, navigation=object()) == CORNER
+  assert movable(monkeypatch, {"sweet-spot": (20, 60, 54)}, navigation=object()) == LEFT
+  assert movable(monkeypatch, {"sweet-spot": (90, 90, 140)}, size="large") == [("button", (1092, 64, 96, 96))]       # on StarPilot's speed
+  (_, (left, top, *_)), = movable(monkeypatch, {"sweet-spot": (145, 60, 54)})
+  assert 152 <= left <= 190 and 24 <= top <= 96                          # a bit on StarPilot's speed: the nearest free place
+
+
+def test_it_makes_room(monkeypatch):
+  for changes in ({"reversing": True}, {"quick_select_open": True}, {"border_signals": NS(left_blinker=True, right_blinker=False)}):
+    assert movable(monkeypatch, **changes) == movable(monkeypatch, {"sweet-spot": (180, 20, 54)}, navigation=object(), **changes) == []
+  for navigation in (None, object()):                                    # taken off in the editor
+    assert movable(monkeypatch, {"sweet-spot": (180, 20, False, 54)}, navigation=navigation) == []
+  assert movable(monkeypatch, {"sweet-spot": (180, 20, 54)}, order=["backdrop"], navigation=object()) == []      # Galaxy draws it there itself
 
 
 def test_two_cards_follow_starpilots_rule(monkeypatch):
   other = ("other", "f" * 64, [{"id": "theirs", "surface": "road", "title": "Theirs", "position": "left"}])
-  assert sorted(movable(monkeypatch, others=[other])) == [("card", (162, 102, 142, 42)), ("theirs", (162, 52, 142, 42))]
-  both = {"sweet-spot": (172, 40, True), "other": (162, 45, True)}
-  assert movable(monkeypatch, both, [other], ["other", "sweet-spot"]) == [("card", (172, 40, 142, 42))]
-  assert movable(monkeypatch, both, [other], ["sweet-spot", "other"]) == [("theirs", (162, 45, 142, 42))]
-
-
-def test_a_finger_on_starpilots_button_beside_the_card_stays_starpilots(monkeypatch):
-  movable(monkeypatch, {"sweet-spot": (700, 600, True)}, size="large")
-  assert movable.card.touched(840, 630) and movable.card.touched(1110, 630) and not movable.card.touched(800, 630)     # room all around
-  movable(monkeypatch, {"sweet-spot": (172, 40, True)})
-  assert movable.card.touched(315, 60) is False and movable.card.touched(313, 60) and movable.card.touched(165, 60)     # the speed limit begins at 314
-
-
-def test_the_round_button_is_there_all_the_time(monkeypatch):
-  corner = [("button", (414, 177, 54, 54))]
-  for navigation in (None, object()):                                    # directions start: it stays where it is
-    assert on_a_four(monkeypatch, shape="round", navigation=navigation) == corner
-    assert on_a_four(monkeypatch, "left", "round", navigation=navigation) == [("button", (84, 177, 54, 54))]
-  assert on_a_four(monkeypatch, shape="round", navigation=None, reversing=True) == []
-  for navigation in (None, object()):
-    assert movable(monkeypatch, shape="round", navigation=navigation) == corner
-    assert movable(monkeypatch, {"sweet-spot": (162, 102, True)}, shape="round", navigation=navigation) == corner     # saved, but never touched
-    assert movable(monkeypatch, {"sweet-spot": (20, 60, False)}, shape="round", navigation=navigation) == []
-    assert movable(monkeypatch, {"sweet-spot": (700, 400, True)}, shape="round", size="large", navigation=navigation) == [("button", (917, 376, 120, 120))]
-  for placed in ({}, {"sweet-spot": (942, 64, True)}, {"sweet-spot": (90, 90, True)}):      # never touched, saved untouched, on StarPilot's own speed
-    assert movable(monkeypatch, placed, shape="round", size="large") == [("button", (1159, 40, 120, 120))]
-
-
-def test_the_round_button_goes_where_the_card_was_dragged(monkeypatch):
-  assert movable(monkeypatch, {"sweet-spot": (150, 60, True)}, shape="round") == [("button", (194, 54, 54, 54))]         # the middle of Galaxy's wide card
-  assert movable(monkeypatch, {"sweet-spot": (150, 60, True)}, shape="round", navigation=object()) == [("button", (414, 177, 54, 54))]
-  assert movable(monkeypatch, {"sweet-spot": (370, 190, True)}, shape="round") == [("button", (414, 177, 54, 54))]       # a wide card would never fit here
-  (_, (left, top, *_)), = movable(monkeypatch, {"sweet-spot": (130, 60, True)}, shape="round")
-  assert 156 <= left <= 190 and 42 <= top <= 90                          # a bit on StarPilot's speed: the nearest free place
-
-
-def test_the_size_slider(monkeypatch):
-  for wide in range(40, 66, 2):
-    for navigation in (None, object()):
-      (kind, (x, y, w, h)), = movable(monkeypatch, shape="round", wide=wide, navigation=navigation)
-      assert kind == "button" and w == h == wide and abs(x + w / 2 - 441) <= 1 and y + h == 231        # always the same corner
-  assert movable(monkeypatch, {"sweet-spot": (700, 600, True)}, shape="round", wide=64, size="large")[0][1][2] == 142
-
-
-def test_a_round_button_beside_another_modules_card(monkeypatch):
-  other = ("other", "f" * 64, [{"id": "theirs", "surface": "road", "title": "Theirs", "position": "left"}])
-  drawn = dict(movable(monkeypatch, {"sweet-spot": (165, 50, True), "other": (162, 45, True)}, [other], ["sweet-spot", "other"], shape="round"))
+  assert sorted(movable(monkeypatch, others=[other])) == [*CORNER, ("theirs", (162, 52, 142, 42))]
+  both = {"sweet-spot": (172, 40, 54), "other": (162, 45)}
+  assert movable(monkeypatch, both, [other], ["other", "sweet-spot"]) == [("button", (172, 40, 54, 54))]
+  drawn = dict(movable(monkeypatch, both, [other], ["sweet-spot", "other"]))
   assert drawn["theirs"] == (162, 45, 142, 42) and load("hooks").apart(drawn["button"], drawn["theirs"])
 
 
-def test_a_small_button_while_directions_run(monkeypatch):
-  assert on_a_four(monkeypatch, navigation=None) == [("card", (162, 102, 142, 42))]
-  assert on_a_four(monkeypatch) == [("button", (414, 177, 54, 54))]
-  assert on_a_four(monkeypatch, "left") == [("button", (84, 177, 54, 54))]
-  assert on_a_four(monkeypatch, box={"y": 29}) == [("button", (414, 177, 54, 54))]
-  assert on_a_four(monkeypatch, box={"y": 60}) == [("button", (84, 177, 54, 54))]       # something is there: the other corner
-  assert on_a_four(monkeypatch, reversing=True) == on_a_four(monkeypatch, quick_select_open=True) == []
-  assert on_a_four(monkeypatch, border_signals=NS(left_blinker=True, right_blinker=False)) == []
+def test_a_finger_on_starpilots_button_beside_it_stays_starpilots(monkeypatch):
+  movable(monkeypatch, {"sweet-spot": (700, 600, 96)}, size="large")
+  touched = movable.card.touched
+  assert touched(840, 630) and touched(950, 630) and not touched(810, 630)             # room all around
+  movable(monkeypatch, {"sweet-spot": (254, 40, 54)})
+  touched = movable.card.touched
+  assert touched(315, 60) is False and touched(313, 60) and touched(240, 60)           # the speed limit begins at 314
+
+
+def test_on_the_cars_own_screen_only_where_galaxy_says(monkeypatch):
+  for changes in (dict(projection=(1280, 720)), dict(projection=(1280, 720), navigation=object())):
+    assert movable(monkeypatch, size="large", **changes) == []
+    assert movable(monkeypatch, {"sweet-spot": (100, 300, 96)}, size="large", **changes) == [("button", (100, 300, 96, 96))]
+    assert movable(monkeypatch, {"sweet-spot": (100, 300, False, 96)}, size="large", **changes) == []
+    assert movable(monkeypatch, {"sweet-spot": (100, 300, 96)}, size="large", obstacles=[(150, 350, 50, 50)], **changes) == []
 
 
 def test_no_name_is_used_twice(monkeypatch):
@@ -735,16 +703,14 @@ def test_an_error_of_ours_does_not_end_the_module(monkeypatch):
   comma.event("startup")
   monkeypatch.setattr(S, "Messages", lambda: 1 / 0)
   comma.drive(60)
-  assert S.TROUBLE and comma.drive(600) == {"mood": "broken", "error": "ZeroDivisionError: division by zero"} and len(S.TROUBLE) == 4
+  assert S.TROUBLE and comma.drive(5) == {"mood": "broken", "error": "ZeroDivisionError: division by zero"}
+  with pytest.raises(ZeroDivisionError):                                 # the last one goes to StarPilot, which shows it in Galaxy
+    comma.drive(600)
+  assert len(S.TROUBLE) == 4
 
 
-def test_words_for_every_mood():
+def test_both_parts_speak_the_same_language():
   H = load("hooks")
-  assert H.words({"mood": "found", "size": "large", "side": "left", "ahead": 5}, False) == ("Large spot", "On the left, 15 ft")
-  assert H.words({"mood": "found", "size": "tight", "side": "right", "ahead": 5.2}, True) == ("Tight spot", "On the right, 5 m")
-  assert H.words({"mood": "found", "size": "tight", "side": "right", "ahead": 1}, False)[1] == "On the right" and H.words({"mood": "found", "size": "tight", "side": "right", "ahead": -2}, False)[1] == "Right here"
-  assert H.words({"mood": "looking", "waiting": True, "sees": False}, False) == ("Looking", "When you drive")
-  assert H.words({"mood": "looking", "sees": False}, False)[1] == "Can't see yet" and H.words({}, False) is None and "Restart" in H.words({"mood": "broken"}, False)[1]
   assert struct.calcsize("<Qf") == H.CEILING.size == S.CEILING.size
 
 

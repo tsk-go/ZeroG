@@ -1,17 +1,17 @@
 # Sweet Spot
 
-A parking finder for [StarPilot](https://github.com/StarPilotHQ/StarPilot), as a ZeroG module. In Galaxy, while parked: **ZeroG > Sources**, GitHub, `tsk-go/ZeroG@sweet-spot`. It needs StarPilot's `testing` from December 31, 2026 or newer.
+A parking finder for [StarPilot](https://github.com/StarPilotHQ/StarPilot), as a ZeroG module. In Galaxy, while parked: **ZeroG > Sources**, GitHub, `tsk-go/ZeroG@sweet-spot`. It needs StarPilot's `testing` from January 1, 2027 or newer, the one with ZeroG 1.0.0.
 
 [![Watch the film](docs/film.jpg)](https://github.com/tsk-go/ZeroG/raw/sweet-spot/docs/sweet-spot.mp4)
 
-*An animated film, a minute and a half with sound. Not a real drive.*
+*An animated film, a minute and a half with sound. Not a real drive. It shows an earlier card in place of the round button.*
 
 Tap the button on the road screen and your comma looks for parking with you. It looks at the parked cars on both sides of the street, measures every gap, and says "Large spot on the right. Take over." You always park yourself.
 
 - **For your own car.** The comma knows your car from its fingerprint. A spot is tight, medium or large for that car.
 - **Your own button.** Start and stop it with a steering wheel button instead of the screen. In Galaxy, open **Wheel Controls > Set up**, pick **Find a spot: start or stop** under ZeroG, then assign that Quick Select number to a button.
-- **A small round button.** Gray is off. A light going around means it looks. A green ring that breathes means it waits for you to drive. Bright green with S, M or L and an arrow is a spot. An exclamation mark means the search has stopped until the next restart. The size is a setting. On a comma four it sits in the bottom right corner, also while directions run. If you like words better, pick the wide card in the settings.
-- **Put it where you like.** In Galaxy, open **Colors & Layout** and drag **ZeroG · Sweet Spot**. Galaxy shows a wide card there, and the round button goes to its middle. If something is in the way, it takes the nearest free place or its corner. Dragging needs StarPilot's `testing` from January 1, 2027 or newer. StarPilot has room for one module card per side, and this one takes the right.
+- **A small round button.** Gray is off. A light going around means it looks. A green ring that breathes means it waits for you to drive. Bright green with S, M or L and an arrow is a spot. An exclamation mark means the search has stopped until the next restart. On a comma four it sits in the bottom right corner, also while directions run.
+- **Put it where you like.** In Galaxy, open **Colors & Layout** and drag **ZeroG · Sweet Spot** and set its size, the same as StarPilot's steering wheel. On a comma four, Galaxy first shows it in the middle of the lane, while it really sits in the corner. Once you drag it, it is where you put it. If something is in the way, it takes the nearest free place or its corner. **Show on StarPort** puts it on the car's own screen, too, where you can see it but not tap it. StarPilot has room for one module card per side, and this one takes the right.
 - **Any one of these ends the search:** a tap, your button, Reverse, or Park. If you press it while still parked, it waits and starts when you drive.
 - **Slow down while looking** is off until you turn it on. It only ever lowers the speed StarPilot aims at, gently, to about 15 mph and a bit less at a spot, never to a stop. StarPilot has to control the speed. Gas or brake pauses it. It needs a fresh picture and stays out of the way above 30 mph.
 - Every part has its own switch. With all of them off, StarPilot drives and looks the same as always.
@@ -23,6 +23,7 @@ Experimental. Tried on a PC with StarPilot's own code and with recorded drives, 
 
 On recorded drives (44 minutes of streets, comma 3X and comma four): on the streets with parked cars it found 15 of the 25 spots a 17 ft car fits in, and the length was off by 4.5 ft on average. On the right side it never called a spot that wasn't there. On the left side it did twice. It learned the night from pictures, but there was no street with parked cars among the night drives.
 
+- If the search stops with an exclamation mark, the reason is in Galaxy: **ZeroG > Installed > Sweet Spot > Module activity**.
 - It can't read parking signs, and it can miss a hydrant, a driveway or a bus stop. Always check before you park.
 - It misses about every third spot, and it can call one that isn't there. Night, rain and trucks are harder.
 - A very long gap can be a crossing or a no-parking zone.

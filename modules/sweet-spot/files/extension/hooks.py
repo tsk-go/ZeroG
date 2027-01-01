@@ -13,31 +13,15 @@ LOWEST, HIGHEST = 4., 13.4                       # m/s it may ask for
 STOPPED = ("Worker stopped", "Worker error", "Timed out", "CPU limit", "Memory limit")       # StarPilot switched our search off for this drive
 GREEN, INK, AMBER, WHITE, GRAY = (77, 240, 168), (4, 23, 15), (255, 190, 90), (255, 255, 255), (168, 176, 208)
 PARTS, SHEET = ("off", "look", "blind", "found", "glow", "ring", "light", "bars", "middle", "arrow", "disc"), None      # see train/button.py
-ROUND = {"right": (414, 177, 54, 54), "left": (84, 177, 54, 54)}      # the round button's own corners on a comma four
+MOODS = ("idle", "looking", "found", "broken")
+CORNERS = {"right": 441, "left": 111}            # the button's own corners on a comma four, where nothing of StarPilot's is: its middle from the left
+PLAIN_CARD = {"right": (162, 102), "left": (162, 52)}       # where StarPilot kept a card that nobody had touched, before it had round ones
 CARD = None
 PLAIN = {"off": (26, 31, 52), "look": (10, 70, 54), "blind": (80, 54, 16), "found": GREEN}
 SPEED = {"planner": None, "sock": None, "last": None, "broken": False}
 
 
-# ---- the card
-def words(data, metric):
-  """(first line, second line) of the card, or None."""
-  mood = data.get("mood")
-  if mood == "found":
-    ahead = data.get("ahead", 0)
-    near = "" if ahead < 2 else f", {round(ahead)} m" if metric else f", {5 * round(ahead * 3.28 / 5)} ft"
-    return f"{str(data['size']).capitalize()} spot", ("On the right" if data["side"] == "right" else "On the left") + near if ahead > 0 else "Right here"
-  if mood == "looking" and data.get("waiting"):
-    return "Looking", "When you drive"
-  if mood == "looking":
-    return "Looking", ("Slowing" if data.get("slowing") else "Both sides" if max(data.get("left") or [-1]) >= 0 else "Right side") if data.get("sees") else "Can't see yet"
-  if mood == "idle":
-    return "Find a spot", "Tap to look"
-  if mood == "broken":
-    return "Sweet Spot", "Stopped. Restart"
-  return None
-
-
+# ---- the button
 class Asked(dict):
   """StarPilot goes through a module's road cards only when nothing more important is on the screen. This notes that it did."""
   asked = False
@@ -47,20 +31,14 @@ class Asked(dict):
     return super().items()
 
 
-def cards(settings):
-  """Our card for StarPilot's own code to place: where it was dragged in Galaxy's Colors & Layout. The other modules' cards come along,
-  so that StarPilot's rule for two cards on one spot holds. On a StarPilot without movable cards it is ours alone, on the side from the settings."""
-  try:
-    from openpilot.starpilot.software import zerog_extensions as ext
-    from openpilot.starpilot.zerog import ROOT, read_state
-    found = [(item["manifest"], dict(view, layoutId=ext.road_card_id(item, view)))
-             for item in read_state(ROOT)["installed"] if item["enabled"] and ext.spec(item)
-             for view in ext.spec(item).get("views", []) if view["surface"] == "road" and ext.enabled(view, item.get("settingValues", {}))]
-    if MANIFEST in dict(found):
-      return found
-  except (ImportError, AttributeError, OSError, ValueError, KeyError, TypeError):
-    pass
-  return [(MANIFEST, {"id": "spot", "surface": "road", "title": "Sweet Spot", "position": settings.get("side", "right")})]
+def cards():
+  """Our card for StarPilot's own code to place and size: as set in Galaxy's Colors & Layout. The other modules' cards come along, so that
+  StarPilot's rule for two cards on one spot holds."""
+  from openpilot.starpilot.software import zerog_extensions as ext
+  from openpilot.starpilot.zerog import ROOT, read_state
+  return [(item["manifest"], dict(view, layoutId=ext.road_card_id(item, view)))
+          for item in read_state(ROOT)["installed"] if item["enabled"] and ext.spec(item)
+          for view in ext.spec(item).get("views", []) if view["surface"] == "road" and ext.enabled(view, item.get("settingValues", {}))]
 
 
 def apart(a, b):
@@ -88,69 +66,76 @@ def card(settings):
   class Card(Renderer):
     seen, refresh, state, bounds, drawn, down, broken, what, since = {}, 0., None, None, 0., False, False, None, 0.
     presses = 0
-    others, rim, measured, touch = (), None, None, 0.
+    others, rim, measured, touch, offered = (), None, None, 0., None
 
     def __init__(self, views):
       super().__init__(views)
       self.road_views = Asked(self.road_views)
       self.ours = next(((side, key) for side, key in dict(self.road_views).items() if key[0] == MANIFEST), None)
-      self.size = min(64, max(40, int(settings.get("size", 54))))
-      self.round = self.ours is not None and settings.get("shape", "round") == "round"
 
     def road(self, next_call, settings, owner, state):
-      self.state, self.bounds, self.others = state, None, []               # no card, no button
+      self.state, self.bounds, self.offered, self.others = state, None, None, []       # no card, no button
       self.road_views.asked = False
       try:
         listen(self, owner)
-      except AttributeError:                     # another StarPilot release: a card to look at, without the tap
+      except AttributeError:                     # another StarPilot release: a button to look at, without the tap
         pass
       result = super().road(next_call, settings, owner, state)
       profile = owner.fonts.profile
-      if self.road_views.asked and self.bounds is None and self.ours and (self.round or state.navigation is not None and profile == "compact"):
-        for place in self.places(state, profile):        # the wide card only needs this when directions cover it
+      if getattr(owner, "projection_viewport", None):        # the car's own screen: only where Galaxy says
+        if self.offered:
+          self.show(owner, self.offered)
+      elif self.road_views.asked and self.ours:
+        for place in self.places(state, profile):
           if road_clear(state, profile, place) and all(apart(place, other) for other in self.others):
-            self.paint(owner, self.ours[1], place, time.monotonic(), road=True)
+            self.show(owner, place)
             break
       return result
 
     def places(self, state, profile):
-      """Where the round button may go, the best first: where it was dragged, close by, and then its own place, on a comma four a corner.
-      Galaxy only knows wide cards, so the button goes to the middle of the card that was dragged there."""
+      """Where the button may go, the best first. Dragged in Galaxy: there, then close by, then its usual place (directions can cover the other).
+      Not dragged: on a comma four a corner, since StarPilot would put it in the middle of the lane."""
       side, key = self.ours
       four, (width, height) = profile == "compact", profile.size
-      size, rim = (self.size, 9) if four else (round(self.size * 120 / 54), 30)
+      rim = 0 if four else 30
       if not four:
         width = int(state.viewport_width)
-      x, y, w, h = layout(width, height, side, 0, road=True)
-      corners = [[(x + 27 - wide // 2, 231 - wide, wide, wide) for x, _, _, _ in (ROUND["right"], ROUND["left"])] for wide in (size, 54)]
-      own = [corner for pair in corners for corner in (pair if side == "right" else pair[::-1])] if four else [(x + w // 2 - size // 2, max(rim, y + h // 2 - size // 2), size, size)]
-      moved = state.customization["layouts"][profile].get(self.views[key].get("layoutId"))
-      if moved:
-        if not moved["enabled"]:
-          return []
-        home, x, y = (x, y), round(moved["x"]), round(moved["y"])
+      view = self.views[key]
+      saved = state.customization["layouts"][profile].get(view.get("layoutId"))
+      if saved and not saved["enabled"]:
+        return []
+      x, y, size, _ = layout(width, height, side, 0, road=True, view=view, placed=saved)
+      usual = layout(width, height, side, 0, road=True, view=view)[:2]
+      sides, moved = [side, "left" if side == "right" else "right"], False
+      if saved:
+        # saving anything in Galaxy saves every place, also of what nobody touched
+        x, y = round(saved["x"]), round(saved["y"])
         if four:
-          moved = (x, y) != home                         # saving anything in Galaxy saves every place, also of what nobody touched
-          if moved and x + w / 2 < width / 3:            # dragged to the left edge: then the left corner first
-            own = [corner for pair in corners for corner in pair[::-1]]
+          moved = (x, y) != usual and (x, y) != PLAIN_CARD[side]
+          if moved and x + size / 2 < width / 3:         # dragged to the left edge: then the left corner first
+            sides = ["left", "right"]
         else:
           from openpilot.starpilot.ui.onroad_customization import ROAD_BASE_WIDTH
           x += (width - ROAD_BASE_WIDTH) // 2
-      found = []
-      if self.round and moved:
-        for far in (0, .22, .44, .66):
-          for turn in range(8 if far else 1):
-            left = x + w / 2 - size / 2 + far * size * math.cos(turn * math.pi / 4)
-            top = y + h / 2 - size / 2 + far * size * math.sin(turn * math.pi / 4)
-            found.append((round(max(rim, min(left, width - rim - size))), round(max(rim, min(top, height - rim - size))), size, size))
-      return found + own
+      dragged = []
+      for far in (0, .22, .44, .66):
+        for turn in range(8 if far else 1):
+          left, top = x + far * size * math.cos(turn * math.pi / 4), y + far * size * math.sin(turn * math.pi / 4)
+          dragged.append((round(max(rim, min(left, width - rim - size))), round(max(rim, min(top, height - rim - size))), size, size))
+      if not four:
+        return dragged + [(*usual, min(size, 96), min(size, 96))]       # something of StarPilot's is there: its usual place
+      own, small = [[(CORNERS[at] - wide // 2, 231 - wide, wide, wide) for at in sides] for wide in (size, min(size, 54))]
+      return (dragged + own if moved else own + dragged) + small         # a big one doesn't fit into a corner
 
     def paint(self, owner, key, bounds, now, *, road=False, arrow=0):
-      if key[0] != MANIFEST:                       # another module's card: StarPilot draws it
+      """StarPilot's own code found a place for a card. Ours waits until it is through."""
+      if key[0] == MANIFEST:
+        self.offered = bounds
+      else:
         self.others.append(bounds)
-        return
-      if self.round and bounds[2] != bounds[3]:    # the wide card's place: see places()
-        return
+
+    def show(self, owner, bounds):
+      now = time.monotonic()
       if now >= self.refresh or bounds != self.measured:
         x, y, w, h = self.measured = bounds
         sides = (lambda e: (x - e, y, e, h)), (lambda e: (x, y - e, w, e)), (lambda e: (x + w, y, e, h)), (lambda e: (x, y + h, w, e))
@@ -165,16 +150,12 @@ def card(settings):
         self.seen = services.read(directory / MANIFEST) if running else {"mood": "broken"} if status.get("status") in STOPPED else {}
       if self.broken:                              # the touch part failed: say so instead of a button that does nothing
         self.seen = {"mood": "broken"}
-      lines = words(self.seen, bool(getattr(self.state, "metric", False)))
-      if lines:
+      if self.seen.get("mood") in MOODS:
         self.bounds, self.drawn = bounds, time.monotonic()
         what = self.seen["mood"], self.seen.get("size"), self.seen.get("side")
         if what != self.what:
           self.what, self.since = what, self.drawn
-        if bounds[2] == bounds[3]:
-          small(owner, self.seen, bounds, FontRole, self.drawn, self.drawn - self.since, settings.get("motion", True) is True)
-        else:
-          draw(owner, self.seen, lines, bounds, FontRole)
+        small(owner, self.seen, bounds, FontRole, self.drawn, self.drawn - self.since, settings.get("motion", True) is True)
         flash(bounds, self.drawn - self.touch)
 
     def touched(self, x, y):
@@ -210,7 +191,7 @@ def card(settings):
       except Exception:
         pass
 
-  return Card(cards(settings))
+  return Card(cards())
 
 
 def listen(own, owner):
@@ -246,53 +227,6 @@ def listen(own, owner):
   navigation.press, navigation.release, navigation.sweet_spot = pressed, released, own
 
 
-def draw(owner, data, lines, bounds, roles):
-  from openpilot.starpilot.ui.raylib import rl
-  x, y, w, h = bounds
-  fonts, found, idle = owner.fonts, data["mood"] == "found", data["mood"] in ("idle", "broken")
-  green, ink = rl.Color(*GREEN, 255), rl.Color(*INK, 255)
-  rl.draw_rectangle_rounded(rl.Rectangle(x, y, w, h), .36, 8, green if found else rl.Color(9, 12, 26, 232))
-
-  def bar(left, top, width, height, tint):
-    rl.draw_rectangle_rounded(rl.Rectangle(x + h * left, y + h * top, h * width, h * height), .5, 4, tint)
-
-  if idle:                                       # the logo: a free place between two cars
-    bar(.22, .26, .13, .48, rl.WHITE)
-    bar(.42, .18, .17, .64, green)
-    bar(.66, .26, .13, .48, rl.WHITE)
-  else:                                          # the street from above: this car in the middle, what it has seen on both sides
-    gray, free = rl.Color(*INK, 150) if found else rl.Color(170, 180, 214, 235), rl.WHITE if found else green
-    step = .84 / 22
-    for left, key in ((.12, "left"), (.7, "right")):
-      cells = data.get(key) or []
-      i = 0
-      while i < len(cells):
-        n = 0
-        while i + n < len(cells) and cells[i + n] == 1:
-          n += 1
-        if n:
-          bar(left, .92 - step * (i + n), .17, step * n - .012, gray)
-        i += n + 1
-      if found and data["side"] == key:
-        a = max(0., 4 + data["ahead"])
-        b = min(22., 4 + data["ahead"] + data["gap"])
-        if b - a > .5:
-          bar(left, .92 - step * b, .19, step * (b - a), free)
-    bar(.43, .92 - step * 6.3, .15, step * 4.6, ink if found else rl.Color(255, 106, 85, 255))
-  left = x + h * 1.02
-  room = x + w - h * .12 - left
-
-  def text(label, size, py, tint):
-    size = int(size)
-    wide = fonts.measure(label, roles.BOLD, size).width
-    if wide > room:
-      size = max(9, int(size * max(.6, room / wide)))
-    fonts.draw(label, roles.BOLD, size, left, py, tint)
-
-  text(lines[0], h * .36, y + h * .1, ink if found else rl.WHITE)
-  text(lines[1], h * .3, y + h * .54, ink if found else rl.Color(190, 198, 222, 255))
-
-
 def art(part, bounds, tint, alpha=255., scale=1., turn=0., mirror=False):
   """One part of the round button, from a picture with smooth edges: the comma's screen doesn't smooth what is drawn from lines."""
   global SHEET
@@ -316,12 +250,7 @@ def art(part, bounds, tint, alpha=255., scale=1., turn=0., mirror=False):
 def flash(bounds, age):
   """The button answers a finger right away. The search itself needs up to half a second to say what it does."""
   if 0 <= age < .4:
-    from openpilot.starpilot.ui.raylib import rl
-    alpha = 150 * (1 - age / .4)
-    if bounds[2] == bounds[3]:
-      art("disc", bounds, WHITE, alpha)
-    else:
-      rl.draw_rectangle_rounded(rl.Rectangle(*bounds), .36, 16, rl.Color(*WHITE, int(alpha)))
+    art("disc", bounds, WHITE, 150 * (1 - age / .4))
 
 
 def small(owner, data, bounds, roles, now, age, moving):

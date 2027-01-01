@@ -582,9 +582,10 @@ MODULE, TROUBLE = None, []
 
 
 def handle(event, data, context):
-  """One event from StarPilot. An error of ours must not end the module: StarPilot would never start it again. It starts over, three times at most."""
+  """One event from StarPilot. An error of ours must not end the module: StarPilot would never start it again. It starts over, three times at most.
+  What went wrong goes to StarPilot, which shows it in Galaxy: ZeroG, Installed, Sweet Spot, Module activity."""
   global MODULE
-  if TROUBLE and (len(TROUBLE) > 3 or time.monotonic() - TROUBLE[-1][0] < 10):
+  if TROUBLE and time.monotonic() - TROUBLE[-1][0] < 10:
     return {"mood": "broken", "error": TROUBLE[-1][1]}
   try:
     if MODULE is None or event == "offroad":
@@ -597,4 +598,6 @@ def handle(event, data, context):
   except Exception as error:
     MODULE = None
     TROUBLE.append((time.monotonic(), f"{type(error).__name__}: {error}"[:160]))
+    if len(TROUBLE) > 3:
+      raise
     return {"mood": "broken", "error": TROUBLE[-1][1]}
