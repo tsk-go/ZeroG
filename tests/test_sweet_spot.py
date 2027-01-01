@@ -159,6 +159,14 @@ def test_park_or_reverse_ends_it(gear):
   assert not finder.looking
 
 
+def test_an_old_picture_counts_where_it_was_taken():
+  finder = searching()
+  finder.step(0., 10., "drive", False, None)
+  finder.step(1., 10., "drive", False, {1: np.full((len(S.LINES), len(S.AHEAD)), .9)}, age=.4)
+  curb = finder.curbs[1]
+  assert finder.travelled == 10. and curb.last == 6.                     # 0.4 s at 10 m/s ago
+
+
 def test_a_tap_ends_it():
   finder = searching()
   assert finder.tap() is False and not finder.looking
@@ -349,6 +357,28 @@ def test_touches_with_starpilots_real_card_class(monkeypatch):
   assert len(sent) == 1 and not card.broken
   card.drawn -= 2                                                        # the card isn't drawn any more: no button left behind
   assert navigation.press(230, 120, None) is False and navigation.release(230, 120, None) is None and len(sent) == 1
+
+
+@pytest.mark.parametrize("pictures", [0, 1, 8])
+def test_a_finger_stays_down_for_some_pictures(monkeypatch, pictures):
+  """StarPilot's real navigation card. Without directions it cancels every touch each time it is drawn, and that must not reach our button."""
+  monkeypatch.setitem(sys.modules, "openpilot.starpilot.ui.raylib", MagicMock())
+  monkeypatch.delitem(sys.modules, "openpilot.starpilot.ui.onroad_navigation", raising=False)
+  from openpilot.starpilot.ui.onroad_navigation import NavigationCard
+  from openpilot.starpilot.ui.onroad_state import OnroadState, SpeedLimitObservation
+  from openpilot.starpilot.ui.presentation import Profile
+  card, _, sent = real_card(monkeypatch)
+  navigation, state = NavigationCard(NS(profile=Profile.COMPACT)), OnroadState(True, True, 12., 60., SpeedLimitObservation())
+  load("hooks").listen(card, NS(navigation=navigation))
+  for times in (1, 2):
+    card.bounds, card.drawn = (414, 177, 54, 54), time.monotonic()
+    assert navigation.press(441, 204, state) is True
+    for _ in range(pictures):
+      navigation.render(state), navigation.move(441, 204, state)
+    navigation.release(441, 204, state)
+    assert len(sent) == times and not card.broken
+  navigation.press(441, 204, state), navigation.render(state), navigation.release(300, 60, state)
+  assert len(sent) == 2                                                  # the finger slid off
 
 
 def test_our_own_mistake_never_reaches_starpilots_screen(monkeypatch):
@@ -595,6 +625,9 @@ class Comma:
     class Eye:
       def __init__(self, net):
         pass
+
+      def age(self):
+        return .05
 
       def look(self, *asked):
         comma.looks += 1

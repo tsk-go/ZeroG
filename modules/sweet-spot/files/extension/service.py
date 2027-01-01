@@ -14,13 +14,14 @@ AHEAD = tuple(range(6, 21)) + tuple(range(22, 42, 2))      # meters ahead where 
 LINES = (2., 2.4, 2.8, 3.2, 3.6, 4.)             # meters beside our middle: cars don't all stand equally close to the lane
 CAMERA, MIDDLE = 1.22, .75                       # meters: height of the camera, of the middle of a cut
 SHAPE, FINE = (32, 40), 16                       # pixels of one cut, pixels per meter in it
+PORTION = 12                                     # cuts at a time
 CELL, BEHIND, BEFORE = .5, 62, 44                # meters: one piece of curb, how much of the street is kept
 SIZES = ((.8, "tight"), (1.35, "medium"), (2.2, "large"))  # room beyond the car's own length, meters
 LOOK, NEAR, EASE, FAST = 6.7, 4.5, .6, 13.4      # m/s while looking, close to a spot; m/s2; no slowing and no spots above this speed
 FRESH = 1.                                       # seconds: an older picture is no reason to slow down
 STILL = ("park", "reverse")
 SLOW = "sweetSpotSlow"
-WINDOW, MOST, SHARE = 10.5, .8, .07              # StarPilot stops a module at 1 s of work in 10 s: what we allow ourselves, and how much all the time
+WINDOW, MOST, SHARE = 10.5, .88, .082             # StarPilot stops a module at 1 s of work in 10 s: what we allow ourselves, and how much all the time
 CEILING = struct.Struct("<Qf")                   # monotonic ns, m/s
 RULES = json.loads((Path(__file__).parent / "rules.json").read_text())      # set with recorded drives
 
@@ -66,13 +67,11 @@ class Curb:
     self.move(travelled)
     r, self.part = self.r, min(1.5, max(.04, (travelled - self.last) / 2.8)) if self.last is not None else 1.      # meters count, not looks
     self.last, fade = travelled, r["fade"] ** self.part
-    for j, x in enumerate(self.ahead):
-      p = seen[:, j]
-      k = np.isfinite(p)
-      if not k.any():
-        continue
+    asked = np.isfinite(seen)
+    for j in np.flatnonzero(asked.any(0)).tolist():
+      p, k, x = seen[:, j], asked[:, j], AHEAD[j]
       weight = self.part * min(1., (r["knee"] / x) ** r["pw"]) * (1 if x <= 20 else r["farw"])       # a far look counts less
-      wide = CELL if x <= 20 else 2.
+      wide = 2. if x > 20 else r["wide"] if self.part > 1.1 else CELL             # looks further apart: each stands for more of the curb
       a, b = self.at(travelled + x - wide / 2), self.at(travelled + x + wide / 2) + 1
       self.car[k, a:b] = self.car[k, a:b] * fade + (weight * p[k])[:, None]
       self.street[k, a:b] = self.street[k, a:b] * fade + (weight * (1 - p[k]))[:, None]
@@ -147,7 +146,7 @@ class Curb:
     o = self.share(self.at(travelled - 45), self.at(travelled + 28))[self.deep()]
     end = self.at(travelled + 6)
     n, k = self.looks[max(0, end - 120):end], self.hits[max(0, end - 120):end]
-    m = (n >= 3) & (k >= 1)
+    m = (n >= self.r["views"]) & (k >= 1)
     return float((np.nan_to_num(o).max(0) > .6).sum() * CELL), float((k[m] / n[m] < .55).mean()) if m.sum() >= 8 else 0.
 
   def find(self, travelled, speed, length, smallest, bend=0., line=0.):
@@ -202,9 +201,9 @@ class Finder:
     """{side: what the next look should ask}"""
     return {side: self.curbs.setdefault(side, Curb()).wanted() for side in sides}
 
-  def step(self, now, speed, gear, free, seen, bend=0., line=0.):
+  def step(self, now, speed, gear, free, seen, bend=0., line=0., age=0.):
     """free: StarPilot controls the speed and nobody touches the pedals. seen: {side: chances of a car} or None.
-    bend: where our way is 15 m ahead, meters to the right, None while turning a corner. line: chance of a lane line on our left."""
+    age: seconds since that picture was taken, the car has rolled on since. bend: where our way is 15 m ahead, meters to the right, None while turning a corner. line: chance of a lane line on our left."""
     if not self.looking:
       return
     if gear in STILL:
@@ -225,7 +224,7 @@ class Finder:
         if bend is None:                         # around the corner is another street
           curb.old = []
           continue
-        curb.see(self.travelled, chances)
+        curb.see(self.travelled - speed * age, chances)
         spot = curb.find(self.travelled, speed, self.length, self.settings.get("smallest", "tight"), bend, line if side < 0 else 0.)
         if spot and not self.say:                # both sides at once: the right one
           start, gap, name = spot
@@ -250,22 +249,33 @@ class Net:
     raw = json.loads(Path(file).read_text())
     w = {k: np.frombuffer(base64.b64decode(data), "<f2").astype(np.float32).reshape(shape) for k, (shape, data) in raw.items()}
     self.layers = [(w[f"c{i}.weight"].transpose(2, 3, 1, 0).reshape(-1, w[f"c{i}.weight"].shape[0]), w[f"c{i}.bias"]) for i in (1, 2, 3)]
-    self.out, self.bias = w["o.weight"][0], w["o.bias"][0]
+    h, w_, c, self.room = *SHAPE, 1, []            # always the same memory: asking for new costs a comma more than the sums
+    for weights, _ in self.layers:
+      h, w_ = (h - 1) // 2, (w_ - 1) // 2
+      self.room.append((np.empty((PORTION, h, w_, 9, c), np.float32), np.empty((PORTION * h * w_, weights.shape[1]), np.float32)))
+      c = weights.shape[1]
+    self.out, self.bias = w["o.weight"][0].reshape(c, h, w_).transpose(1, 2, 0).reshape(-1).copy(), w["o.bias"][0]
 
   def __call__(self, cuts):
     """cuts: (n, 32, 40) brightness. The chance of a car for each."""
-    x = cuts.reshape(len(cuts), -1).astype(np.float32) / 255
-    x = ((x - x.mean(1, keepdims=True)) / (x.std(1, keepdims=True) + .06)).reshape(*cuts.shape, 1)
-    for weights, bias in self.layers:            # 3 x 3 pixels at a time, every second one
-      n, h, w, c = x.shape
-      h, w = (h - 1) // 2, (w - 1) // 2
-      near = np.empty((n, h, w, 9, c), np.float32)
+    return 1 / (1 + np.exp(-np.concatenate([self.some(cuts[i:i + PORTION]) for i in range(0, len(cuts), PORTION)])))
+
+  def some(self, cuts):
+    n = len(cuts)
+    x = cuts.reshape(n, -1).astype(np.float32)
+    x /= 255
+    x -= x.mean(1, keepdims=True)
+    x /= np.sqrt((x * x).mean(1, keepdims=True)) + np.float32(.06)
+    x = x.reshape(*cuts.shape, 1)
+    for (weights, bias), (near, out) in zip(self.layers, self.room, strict=True):      # 3 x 3 pixels at a time, every second one
+      _, h, w, _, c = near.shape
+      near, y = near[:n], out[:n * h * w]
       for k in range(9):
         near[:, :, :, k] = x[:, k // 3:k // 3 + 2 * h:2, k % 3:k % 3 + 2 * w:2]
-      x = near.reshape(n * h * w, 9 * c) @ weights
-      x += bias
-      x = np.maximum(x, 0, out=x).reshape(n, h, w, -1)
-    return 1 / (1 + np.exp(-(x.transpose(0, 3, 1, 2).reshape(len(x), -1) @ self.out + self.bias)))
+      np.dot(near.reshape(-1, 9 * c), weights, out=y)
+      y += bias
+      x = np.maximum(y, 0, out=y).reshape(n, h, w, -1)
+    return x.reshape(n, -1) @ self.out + self.bias
 
 
 def aim(size, focal, rpy, height, ahead, side, above):
@@ -288,11 +298,16 @@ def cut(picture, u, v, scale, mirror):
   rows, columns = picture.shape
   if top < 0 or top + h > rows or left < -.3 * w or left + w > columns + .3 * w:
     return None
-  lines = picture[top:top + h:step]
-  piece = lines[:, np.clip(np.arange(left, left + w, step), 0, columns - 1)]
+  if left >= 0 and left + w <= columns:
+    piece = picture[top:top + h:step, left:left + w:step]
+  else:
+    piece = picture[top:top + h:step][:, np.clip(np.arange(left, left + w, step), 0, columns - 1)]
   if n == 2:
-    piece = piece.astype(np.uint16)
-    piece = (piece[::2, ::2] + piece[1::2, ::2] + piece[::2, 1::2] + piece[1::2, 1::2]) // 4
+    total = piece[::2, ::2].astype(np.uint16)
+    total += piece[1::2, ::2]
+    total += piece[::2, 1::2]
+    total += piece[1::2, 1::2]
+    piece = total >> 2
   return piece[:, ::-1] if mirror else piece
 
 
@@ -300,7 +315,11 @@ class Eye:
   """The newest picture of the road camera. Opened once per search: readers are shared with the driving model."""
   def __init__(self, net):
     from msgq.visionipc import VisionIpcClient
-    self.client, self.net = VisionIpcClient("camerad", NARROW, True), net
+    self.client, self.net, self.taken = VisionIpcClient("camerad", NARROW, True), net, 0
+
+  def age(self):
+    """Seconds since the picture was taken."""
+    return (time.clock_gettime_ns(getattr(time, "CLOCK_BOOTTIME", time.CLOCK_MONOTONIC)) - self.taken) / 1e9
 
   def look(self, asked, rpy, height, way):
     """{side: chances of a car} for what was asked, or None without a fresh picture."""
@@ -309,8 +328,8 @@ class Eye:
     frame = self.client.recv(20)
     if frame is None:
       return None
-    clock = getattr(time, "CLOCK_BOOTTIME", time.CLOCK_MONOTONIC)
-    if not -.05 < (time.clock_gettime_ns(clock) - self.client.timestamp_eof) / 1e9 < .5:
+    self.taken = self.client.timestamp_eof
+    if not -.05 < self.age() < .5:
       return None
     data = np.frombuffer(frame.data, np.uint8, frame.height * frame.stride).reshape(frame.height, frame.stride)[:, :frame.width]
     data.flags.writeable = False
@@ -328,9 +347,11 @@ def read(data, net, asked, rpy, height, way=None):
   shift = np.interp(AHEAD, *way) if way is not None else np.zeros(len(AHEAD))
   cuts, where, out = [], [], {side: np.full(mask.shape, np.nan) for side, mask in asked.items()}
   for side, mask in asked.items():
-    for i, j in zip(*np.nonzero(mask)):
-      u, v = aim(size, focal, rpy, height, AHEAD[j], side * LINES[i] + shift[j], MIDDLE)
-      piece = cut(data, u, v, focal / AHEAD[j] / FINE, side < 0)     # the left side is mirrored: one net reads both
+    lines, points = np.nonzero(mask)
+    ahead = np.array(AHEAD, float)[points]
+    places = aim(size, focal, rpy, height, ahead, side * np.array(LINES)[lines] + shift[points], MIDDLE)
+    for i, j, x, u, v in zip(lines.tolist(), points.tolist(), ahead.tolist(), *(p.tolist() for p in places), strict=True):
+      piece = cut(data, u, v, focal / x / FINE, side < 0)            # the left side is mirrored: one net reads both
       if piece is not None:
         cuts.append(piece)
         where.append((side, i, j))
@@ -411,7 +432,7 @@ class Budget:
   def note(self):
     now, work = time.monotonic(), time.process_time()
     at, before = self.marks[-1]
-    self.credit = min(.15, self.credit + (now - at) * SHARE - (work - before))
+    self.credit = min(.06, self.credit + (now - at) * SHARE - (work - before))
     self.marks.append((now, work))
     while len(self.marks) > 2 and self.marks[1][0] < now - WINDOW:
       self.marks.pop(0)
@@ -487,7 +508,7 @@ class Module:
     """The button on the screen or the driver's own on the steering wheel: start looking, or stop."""
     looking = self.finder.tap()
     self.presses += 1
-    self.looks, self.began = 0, time.monotonic()
+    self.looks = 0
     if self.settings.get("voice", True):
       play("looking" if looking else "over", self.files)
 
@@ -514,7 +535,7 @@ class Module:
     if car is None:
       f.ceiling = None
       return
-    seen, bend, line = None, 0., 0.
+    seen, bend, line, age = None, 0., 0., 0.
     # as often as it can: four times a second, or less on a slow comma
     if str(car.gearShifter) not in STILL and self.budget.credit > 0 and self.budget.room(self.cost or .05) and mount is not None and str(mount.calStatus) == "calibrated" and len(mount.rpyCalib) == 3:
       before = time.process_time()
@@ -523,10 +544,13 @@ class Module:
       way, bend, line = m.road()
       sides = (1, -1) if self.settings.get("left", True) and line <= RULES["line"] else (1,)
       seen = self.eye.look(f.ask(sides), tuple(mount.rpyCalib), mount.height[0] if len(mount.height) else CAMERA, way)
+      age = max(0., self.eye.age()) if seen else 0.
       spent = time.process_time() - before
+      if not self.looks:
+        self.began = time.monotonic()
       self.cost, self.looks = spent if self.cost is None else .8 * self.cost + .2 * spent, self.looks + 1
     free = control is not None and control.longActive and not car.gasPressed and not car.brakePressed
-    f.step(time.monotonic(), car.vEgo, str(car.gearShifter), free, seen, bend, line)
+    f.step(time.monotonic(), car.vEgo, str(car.gearShifter), free, seen, bend, line, age)
     if f.say:
       if self.settings.get("voice", True):
         play(f.say, self.files)
@@ -545,8 +569,9 @@ class Module:
     if not f.looking:
       return out
     out["waiting"] = not f.drove
-    out.update(sees=time.monotonic() - f.seen < FRESH, slowing=f.ceiling is not None,
-               right=f.curbs[1].strip(f.travelled) if 1 in f.curbs else [], left=f.curbs[-1].strip(f.travelled) if -1 in f.curbs else [])
+    out.update(sees=time.monotonic() - f.seen < FRESH, slowing=f.ceiling is not None)
+    if self.settings.get("shape", "round") != "round":               # only the wide card draws the street
+      out.update({name: f.curbs[side].strip(f.travelled) if side in f.curbs else [] for name, side in (("right", 1), ("left", -1))})
     if f.found:
       out.update(mood="found", size=f.found["size"], side="right" if f.found["side"] > 0 else "left",
                  gap=round(f.found["gap"], 1), ahead=round(f.found["start"] - f.travelled, 1))

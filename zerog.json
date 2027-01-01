@@ -5,11 +5,11 @@
     {
       "id": "sweet-spot",
       "name": "Sweet Spot",
-      "version": "0.3.3",
+      "version": "0.3.4",
       "author": "tsk-go",
       "experimental": true,
       "description": "Finds you a parking spot. Tap the card on the road screen, or use a steering wheel button you pick yourself, and it looks at the parked cars on both sides of the street, measures every gap, and tells you about one that fits your own car: tight, medium or large. You always park yourself.",
-      "notes": "0.3.3: the press always arrives now, in park it waits until you drive, and the button is drawn smooth. 0.3.2: the button shows up on a real comma now. 0.3.1 took too long to start there, and StarPilot switched it off. New: a size slider for the round button. 0.3.1: round button, movable in Galaxy > Colors & Layout. 0.3.0: new eyes, for day and night. They look at the ground itself, so a car further on no longer hides a free spot, they follow the bends of the road, and they tell parked cars from driving ones. Checked on a PC with 44 minutes of real drives. Start and stop it with any steering wheel button StarPilot lets you assign (Galaxy: Wheel Controls, Set up, 'Find a spot: start or stop'). Not tried in a car yet. It can't read parking signs and can miss a hydrant, a driveway or a bus stop, so always check before you park. A tap, your button, Reverse or Park ends the search. 'Slow down while looking' changes driving and is off until you turn it on: it only ever lowers the speed StarPilot aims at, gently, to about 15 mph, and needs StarPilot to control the speed. No steering, no Panda firmware. No picture and no place is saved or sent.",
+      "notes": "0.3.4: pressing the button works now, also without directions, and the search copes better with a slow comma. 0.3.3: in park a press waits until you drive. 0.3.2: starts in time on a comma, size slider. 0.3.1: round button, movable in Galaxy > Colors & Layout. 0.3.0: new eyes, for day and night. They look at the ground itself, so a car further on no longer hides a free spot, they follow the bends of the road, and they tell parked cars from driving ones. Checked on a PC with 44 minutes of real drives. Start and stop it with any steering wheel button StarPilot lets you assign (Galaxy: Wheel Controls, Set up, 'Find a spot: start or stop'). Not tried in a car yet. It can't read parking signs and can miss a hydrant, a driveway or a bus stop, so always check before you park. A tap, your button, Reverse or Park ends the search. 'Slow down while looking' changes driving and is off until you turn it on: it only ever lowers the speed StarPilot aims at, gently, to about 15 mph, and needs StarPilot to control the speed. No steering, no Panda firmware. No picture and no place is saved or sent.",
       "settings": [
         {
           "id": "voice",
@@ -156,8 +156,8 @@
         },
         {
           "path": "extension/hooks.py",
-          "size": 20294,
-          "sha256": "0de8c64b06c88902ef264bfd17170514aa22c9d40bf66ebf7283a331017968fd"
+          "size": 20295,
+          "sha256": "8ed4e9ab5020937c863545c382db3eb7e12eb1d37d1912a12197c7406c405362"
         },
         {
           "path": "extension/large-left.wav",
@@ -201,13 +201,13 @@
         },
         {
           "path": "extension/rules.json",
-          "size": 325,
-          "sha256": "6ade8662985ba650f5fc3f5175c5dcc79a4a88173b34f068a7710913e4654f99"
+          "size": 353,
+          "sha256": "6e67edf030471ba1893f842d79d9c29b32abe4ecda7593f542b8220f853d08b6"
         },
         {
           "path": "extension/service.py",
-          "size": 27439,
-          "sha256": "d0446963599c5c330606c62bb9e7f7411bb9fc14e615cae88eb9a37637966d93"
+          "size": 28899,
+          "sha256": "cff0a5929385a5306d43663e0e09f83aa59e127dd248dd095036785119293b19"
         },
         {
           "path": "extension/tight-left.wav",

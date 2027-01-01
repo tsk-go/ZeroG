@@ -218,7 +218,7 @@ def listen(own, owner):
   navigation = getattr(owner, "navigation", None)
   if navigation is None or getattr(navigation, "sweet_spot", None) is own:
     return
-  press, release, cancel = navigation.press, navigation.release, navigation.cancel
+  press, release = navigation.press, navigation.release
 
   # These run inside StarPilot's own touch code, where an error would take the whole screen down. So none may get out.
   def pressed(x, y, state):
@@ -242,11 +242,8 @@ def listen(own, owner):
       own.trouble(error)
     return None
 
-  def cancelled():
-    own.down = False
-    return cancel()
-
-  navigation.press, navigation.release, navigation.cancel, navigation.sweet_spot = pressed, released, cancelled, own
+  # Its cancel is left alone: without directions StarPilot calls that with every picture, also while a finger is down.
+  navigation.press, navigation.release, navigation.sweet_spot = pressed, released, own
 
 
 def draw(owner, data, lines, bounds, roles):

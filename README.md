@@ -19,9 +19,9 @@ Tap the button on the road screen and your comma looks for parking with you. It 
 
 ## Before you trust it
 
-Experimental. Tried on a PC with StarPilot's own code and with recorded drives, **not on a real street yet**. The numbers below are for four looks a second, which the PC manages. StarPilot gives a module a tenth of a core, so a comma may look less often, and with half the looks it finds about half the spots.
+Experimental. Tried on a PC with StarPilot's own code and with recorded drives, **not on a real street yet**. The numbers below are for four looks a second, which the PC manages. StarPilot gives a module a tenth of a core, so a comma may look less often. With half the looks it finds about a third fewer spots and calls a few more wrong ones. Driving slower makes up for it.
 
-On recorded drives (44 minutes of streets, comma 3X and comma four): on the streets with parked cars it found 16 of the 25 spots a 17 ft car fits in, and the length was off by 4.5 ft on average. On the right side it never called a spot that wasn't there. On the left side it did twice. It learned the night from pictures, but there was no street with parked cars among the night drives.
+On recorded drives (44 minutes of streets, comma 3X and comma four): on the streets with parked cars it found 15 of the 25 spots a 17 ft car fits in, and the length was off by 4.5 ft on average. On the right side it never called a spot that wasn't there. On the left side it did twice. It learned the night from pictures, but there was no street with parked cars among the night drives.
 
 - It can't read parking signs, and it can miss a hydrant, a driveway or a bus stop. Always check before you park.
 - It misses about every third spot, and it can call one that isn't there. Night, rain and trucks are harder.
