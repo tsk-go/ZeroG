@@ -11,7 +11,7 @@ CEILING = struct.Struct("<Qf")                   # the service's message: monoto
 OLDEST = 1_200_000_000                           # ns: a message older than this is no reason to slow down
 LOWEST, HIGHEST = 4., 13.4                       # m/s it may ask for
 GREEN, INK = (77, 240, 168), (4, 23, 15)
-ROUND = {"right": (414, 177, 54, 54), "left": (84, 177, 54, 54)}      # the small button on a comma four
+ROUND = {"right": (414, 177, 54, 54), "left": (84, 177, 54, 54)}      # the round button's own corners on a comma four
 CARD = None
 SPEED = {"planner": None, "sock": None, "last": None, "broken": False}
 
@@ -40,20 +40,56 @@ class Asked(dict):
     return super().items()
 
 
+def cards(settings):
+  """Our card for StarPilot's own code to place: where it was dragged in Galaxy's Colors & Layout. The other modules' cards come along,
+  so that StarPilot's rule for two cards on one spot holds. On a StarPilot without movable cards it is ours alone, on the side from the settings."""
+  try:
+    from openpilot.starpilot.software import zerog_extensions as ext
+    from openpilot.starpilot.zerog import ROOT, read_state
+    found = [(item["manifest"], dict(view, layoutId=ext.road_card_id(item, view)))
+             for item in read_state(ROOT)["installed"] if item["enabled"] and ext.spec(item)
+             for view in ext.spec(item).get("views", []) if view["surface"] == "road" and ext.enabled(view, item.get("settingValues", {}))]
+    if MANIFEST in dict(found):
+      return found
+  except (ImportError, AttributeError, OSError, ValueError, KeyError, TypeError):
+    pass
+  return [(MANIFEST, {"id": "spot", "surface": "road", "title": "Sweet Spot", "position": settings.get("side", "right")})]
+
+
+def apart(a, b):
+  return a[0] + a[2] <= b[0] or b[0] + b[2] <= a[0] or a[1] + a[3] <= b[1] or b[1] + b[3] <= a[1]
+
+
+def quiet(Renderer):
+  """module.json lists the card, so that Galaxy knows it. StarPilot would draw a plain one for that, ours takes its place."""
+  plain = Renderer.paint
+  if getattr(plain, "sweet_spot", False):
+    return
+
+  def paint(self, owner, key, *args, **kwargs):
+    return None if type(self) is Renderer and key == (MANIFEST, "spot") else plain(self, owner, key, *args, **kwargs)
+  paint.sweet_spot = True
+  Renderer.paint = paint
+
+
 def card(settings):
   from openpilot.starpilot.software import zerog_services as services
-  from openpilot.starpilot.software.zerog_views import Renderer, road_clear
+  from openpilot.starpilot.software.zerog_views import Renderer, layout, road_clear
   from openpilot.starpilot.ui.presentation import FontRole
+  quiet(Renderer)
 
   class Card(Renderer):
     seen, refresh, state, bounds, drawn, down, sock, broken, what, since = {}, 0., None, None, 0., False, None, False, None, 0.
+    others, rim, measured = (), None, None
 
     def __init__(self, views):
       super().__init__(views)
       self.road_views = Asked(self.road_views)
+      self.ours = next(((side, key) for side, key in dict(self.road_views).items() if key[0] == MANIFEST), None)
+      self.round = self.ours is not None and settings.get("shape", "round") == "round"
 
     def road(self, next_call, settings, owner, state):
-      self.state, self.bounds = state, None      # no card, no button
+      self.state, self.bounds, self.others = state, None, []               # no card, no button
       self.road_views.asked = False
       try:
         listen(self, owner)
@@ -61,15 +97,55 @@ def card(settings):
         pass
       result = super().road(next_call, settings, owner, state)
       profile = owner.fonts.profile
-      if self.road_views.asked and self.bounds is None and state.navigation is not None and profile == "compact":
-        for side, key in self.road_views.items():      # directions cover the card's place: a small button in a corner instead
-          for place in (ROUND[side], ROUND["left" if side == "right" else "right"]):
-            if road_clear(state, profile, place):
-              self.paint(owner, key, place, time.monotonic(), road=True)
-              break
+      if self.road_views.asked and self.bounds is None and self.ours and (self.round or state.navigation is not None and profile == "compact"):
+        for place in self.places(state, profile):        # the wide card only needs this when directions cover it
+          if road_clear(state, profile, place) and all(apart(place, other) for other in self.others):
+            self.paint(owner, self.ours[1], place, time.monotonic(), road=True)
+            break
       return result
 
+    def places(self, state, profile):
+      """Where the round button may go, the best first: where it was dragged, close by, and then its own place, on a comma four a corner.
+      Galaxy only knows wide cards, so the button goes to the middle of the card that was dragged there."""
+      side, key = self.ours
+      four, (width, height) = profile == "compact", profile.size
+      size, rim = (54, 9) if four else (120, 30)
+      if not four:
+        width = int(state.viewport_width)
+      x, y, w, h = layout(width, height, side, 0, road=True)
+      own = [ROUND[side], ROUND["left" if side == "right" else "right"]] if four else [(x + w // 2 - size // 2, max(rim, y + h // 2 - size // 2), size, size)]
+      moved = state.customization["layouts"][profile].get(self.views[key].get("layoutId"))
+      if moved:
+        if not moved["enabled"]:
+          return []
+        home, x, y = (x, y), round(moved["x"]), round(moved["y"])
+        if four:
+          moved = (x, y) != home                         # saving anything in Galaxy saves every place, also of what nobody touched
+          if moved and x + w / 2 < width / 3:            # dragged to the left edge: then the left corner first
+            own = [ROUND["left"], ROUND["right"]]
+        else:
+          from openpilot.starpilot.ui.onroad_customization import ROAD_BASE_WIDTH
+          x += (width - ROAD_BASE_WIDTH) // 2
+      found = []
+      if self.round and moved:
+        for far in (0, .22, .44, .66):
+          for turn in range(8 if far else 1):
+            left = x + w / 2 - size / 2 + far * size * math.cos(turn * math.pi / 4)
+            top = y + h / 2 - size / 2 + far * size * math.sin(turn * math.pi / 4)
+            found.append((round(max(rim, min(left, width - rim - size))), round(max(rim, min(top, height - rim - size))), size, size))
+      return found + own
+
     def paint(self, owner, key, bounds, now, *, road=False, arrow=0):
+      if key[0] != MANIFEST:                       # another module's card: StarPilot draws it
+        self.others.append(bounds)
+        return
+      if self.round and bounds[2] != bounds[3]:    # the wide card's place: see places()
+        return
+      if now >= self.refresh or bounds != self.measured:
+        x, y, w, h = self.measured = bounds
+        sides = (lambda e: (x - e, y, e, h)), (lambda e: (x, y - e, w, e)), (lambda e: (x + w, y, e, h)), (lambda e: (x, y + h, w, e))
+        # a finger is wider than the button, but StarPilot's own buttons come first
+        self.rim = [next((e for e in (h * .35, 6) if road_clear(self.state, owner.fonts.profile, side(e))), 0) for side in sides]
       if now >= self.refresh:
         self.refresh = now + .2
         directory = services.current()
@@ -92,10 +168,8 @@ def card(settings):
       if self.bounds is None or time.monotonic() - self.drawn > 1:      # not on the screen now: the touch isn't for us
         return False
       left, top, width, height = self.bounds
-      edge = height * .35                        # a finger is wider than the card's rim
-      if width == height:                        # the round one: StarPilot's own icons begin right beside it
-        return left - edge <= x < left + width + 6 and top - edge <= y < top + height + edge
-      return left - edge <= x < left + width + edge and top - edge <= y < top + height + edge
+      before, above, after, below = self.rim or [0] * 4
+      return left - before <= x < left + width + after and top - above <= y < top + height + below
 
     def connect(self):
       """Long before the first tap: what is sent right after opening gets lost."""
@@ -106,7 +180,7 @@ def card(settings):
     def tap(self):
       self.sock.send(struct.pack("<Q", time.monotonic_ns()))
 
-  return Card([(MANIFEST, {"id": "spot", "surface": "road", "title": "Sweet Spot", "position": settings.get("side", "right")})])
+  return Card(cards(settings))
 
 
 def listen(own, owner):

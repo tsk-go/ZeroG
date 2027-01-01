@@ -5,11 +5,11 @@
     {
       "id": "sweet-spot",
       "name": "Sweet Spot",
-      "version": "0.3.0",
+      "version": "0.3.1",
       "author": "tsk-go",
       "experimental": true,
       "description": "Finds you a parking spot. Tap the card on the road screen, or use a steering wheel button you pick yourself, and it looks at the parked cars on both sides of the street, measures every gap, and tells you about one that fits your own car: tight, medium or large. You always park yourself.",
-      "notes": "0.3.0: new eyes, for day and night. They look at the ground itself, so a car further on no longer hides a free spot, they follow the bends of the road, and they tell parked cars from driving ones. Checked on a PC with 44 minutes of real drives. The left side only counts where there is no lane line on your left. Start and stop the search with any steering wheel button StarPilot lets you assign. In Galaxy: Wheel Controls, Set up, pick 'Find a spot: start or stop', then give that Quick Select number to a button. New voice with a soft piano before and after. Not tried in a car yet. It can't read parking signs and can miss a hydrant, a driveway or a bus stop, so always check before you park. A tap, your button, Reverse or Park ends the search. 'Slow down while looking' changes driving and is off until you turn it on: it only ever lowers the speed StarPilot aims at, gently, to about 15 mph, and needs StarPilot to control the speed. No steering, no Panda firmware. No picture and no place is saved or sent.",
+      "notes": "0.3.1: the round button is there all the time now (the wide card is a setting). Move it in Galaxy > Colors & Layout, on a StarPilot that has movable cards. 0.3.0: new eyes, for day and night. They look at the ground itself, so a car further on no longer hides a free spot, they follow the bends of the road, and they tell parked cars from driving ones. Checked on a PC with 44 minutes of real drives. The left side only counts where there is no lane line on your left. Start and stop the search with any steering wheel button StarPilot lets you assign. In Galaxy: Wheel Controls, Set up, pick 'Find a spot: start or stop', then give that Quick Select number to a button. New voice with a soft piano before and after. Not tried in a car yet. It can't read parking signs and can miss a hydrant, a driveway or a bus stop, so always check before you park. A tap, your button, Reverse or Park ends the search. 'Slow down while looking' changes driving and is off until you turn it on: it only ever lowers the speed StarPilot aims at, gently, to about 15 mph, and needs StarPilot to control the speed. No steering, no Panda firmware. No picture and no place is saved or sent.",
       "settings": [
         {
           "id": "voice",
@@ -21,25 +21,37 @@
         {
           "id": "card",
           "type": "toggle",
-          "label": "Card on the road screen",
+          "label": "Button on the road screen",
           "description": "You start and stop the search with a tap on it. It makes room for alerts.",
           "default": true
         },
         {
+          "id": "shape",
+          "type": "select",
+          "label": "Button shape",
+          "description": "Round: small, with S, M or L and an arrow. Wide: a card with words.",
+          "choices": [
+            "round",
+            "wide"
+          ],
+          "default": "round"
+        },
+        {
           "id": "side",
           "type": "select",
-          "label": "Card side",
+          "label": "Button side",
           "choices": [
             "left",
             "right"
           ],
-          "default": "right"
+          "default": "right",
+          "description": "Only for a StarPilot without movable cards. On a newer one, drag it in Galaxy's Colors & Layout."
         },
         {
           "id": "motion",
           "type": "toggle",
           "label": "Moving light on the button",
-          "description": "The small round button on a comma four. Off: it still changes color, but nothing moves.",
+          "description": "On the round button. Off: it still changes color, but nothing moves.",
           "default": true
         },
         {
@@ -112,14 +124,25 @@
               "handler": "slow",
               "when": "slow"
             }
-          }
+          },
+          "views": [
+            {
+              "id": "spot",
+              "surface": "road",
+              "title": "Sweet Spot",
+              "text": "Tap to look",
+              "position": "right",
+              "accent": "#4DF0A8",
+              "when": "card"
+            }
+          ]
         }
       },
       "files": [
         {
           "path": "extension/hooks.py",
-          "size": 14244,
-          "sha256": "19e6bdb524391c3a30b7ee30c79c675902c9cf52bb6af7d00c81b3982bfe60c3"
+          "size": 18345,
+          "sha256": "2f57de4534360c0edbd9e4bda949d029042458c296e78369b7e109c245cd17c0"
         },
         {
           "path": "extension/large-left.wav",

@@ -370,7 +370,7 @@ def test_the_line_for_taps_is_open_before_the_first_tap(monkeypatch):
   assert opened == ["sweetSpotTap"]
 
 
-def on_a_four(monkeypatch, side="right", **changes):
+def on_a_four(monkeypatch, side="right", shape="wide", **changes):
   """Where the card or the button is on a comma four, asked from StarPilot's own code. Only the drawing is left out."""
   monkeypatch.setitem(sys.modules, "openpilot.starpilot.ui.raylib", MagicMock())      # the drawing library, missing on most PCs
   from openpilot.starpilot.software import zerog_services as services
@@ -392,11 +392,121 @@ def on_a_four(monkeypatch, side="right", **changes):
     appearance=NS(camera_view=None), viewport_width=536, speed_limit=NS(action_enabled=False), longitudinal_active=False, longitudinal_overridden=False), **changes})
   monkeypatch.setattr("openpilot.starpilot.ui.onroad_state.manual_slc_confirmation", lambda *a: False)
   owner = NS(fonts=NS(profile=Four("compact")), alert=NS(fading=False), projection_viewport=None, navigation=Navigation())
-  card = H.card({"side": side})
+  card = H.card({"side": side, "shape": shape})
   card.sock = NS(send=lambda data: None)
   assert card.road(lambda *a: "stock", {"side": side}, owner, state) == "stock"
   assert card.bounds == (drawn[0][1] if drawn else None)
   return drawn
+
+
+def movable(monkeypatch, placed=None, others=(), order=None, size="compact", shape="wide", **changes):
+  """The card as Galaxy's Colors & Layout knows it, with StarPilot's own card code around ours. Returns what each of them drew."""
+  monkeypatch.setitem(sys.modules, "openpilot.starpilot.ui.raylib", MagicMock())
+  from openpilot.starpilot import zerog
+  from openpilot.starpilot.software import zerog_extensions as ext, zerog_services as services, zerog_views
+  from openpilot.starpilot.ui.onroad_customization import default_document
+  from openpilot.starpilot.ui.onroad_state import AlertSize
+  if not hasattr(ext, "road_card_id"):
+    pytest.skip("this StarPilot has no movable cards")
+  monkeypatch.setitem(sys.modules, "openpilot.starpilot.ui.presentation", NS(FontRole=NS(BOLD=0)))
+  monkeypatch.setattr("openpilot.starpilot.ui.onroad_state.manual_slc_confirmation", lambda *a: False)
+  monkeypatch.setattr(services, "current", lambda: Path("/nowhere"))
+  monkeypatch.setattr(services, "read", lambda path: {"status": "Running", "updated": time.monotonic()} if str(path).endswith(".status") else {"mood": "idle"})
+  H, drawn = load("hooks"), []
+  monkeypatch.setattr(H, "draw", lambda owner, data, lines, bounds, roles: drawn.append(("card", bounds)))
+  monkeypatch.setattr(H, "small", lambda owner, data, bounds, *rest: drawn.append(("button", bounds)))
+  monkeypatch.setattr(zerog_views.Renderer, "paint", lambda self, owner, key, bounds, now, **k: drawn.append((key[1], bounds)))
+
+  def installed(name, manifest, views, **settings):
+    return dict(id=name, source="owner/repo", manifest=manifest, enabled=True, settingValues=settings, port={"extension": {"views": views}})
+  ours = installed("sweet-spot", H.MANIFEST, json.loads((HERE.parents[1] / "module.json").read_text())["extension"]["views"], card=True)
+  items = [ours, *(installed(*other) for other in others)]
+  monkeypatch.setattr(zerog, "read_state", lambda root: {"installed": items})
+  names = {item["id"]: ext.road_card_id(item, item["port"]["extension"]["views"][0]) for item in items}
+
+  class Screen(str):
+    pass
+  Screen.size = (536, 240) if size == "compact" else (2160, 1080)
+  layout = default_document()
+  for name, (x, y, enabled) in (placed or {}).items():
+    layout["layouts"][size][names[name]] = {"x": x, "y": y, "enabled": enabled}
+  if order:
+    layout["widgetOrder"] = {size: [names.get(name, name) for name in order]}
+  state = NS(**{**dict(alert=NS(size=AlertSize.NONE, critical=False, user_prompt=False, visual_alert=False), border_signals=None, signal_prompt=None,
+    customization=layout, quick_select_open=False, slc_prompt_open=False, reversing=False, reverse_driver_camera=False, metric=False, navigation=None,
+    appearance=NS(camera_view=None), viewport_width=Screen.size[0], speed_limit=NS(action_enabled=False), longitudinal_active=False,
+    longitudinal_overridden=False), **changes})
+  owner = NS(fonts=NS(profile=Screen(size)), alert=NS(fading=False), projection_viewport=None, navigation=Navigation())
+  stock = zerog_views.Renderer([(item["manifest"], dict(view, layoutId=names[item["id"]])) for item in items for view in item["port"]["extension"]["views"]])
+  card = H.card({"side": "left", "shape": shape})     # the old setting for the side says nothing any more
+  card.sock = NS(send=lambda data: None)
+  assert stock.road(lambda *a: card.road(lambda *b: "stock", {}, owner, state), {}, owner, state) == "stock"
+  movable.card = card
+  return drawn
+
+
+def test_the_card_goes_where_it_was_dragged(monkeypatch):
+  assert movable(monkeypatch) == [("card", (162, 102, 142, 42))]                                    # once, and not StarPilot's plain one beside it
+  assert movable(monkeypatch, {"sweet-spot": (172, 40, True)}) == [("card", (172, 40, 142, 42))]
+  assert movable(monkeypatch, {"sweet-spot": (700, 600, True)}, size="large") == [("card", (850, 600, 254, 72))]
+  assert movable(monkeypatch, {"sweet-spot": (700, 600, True)}, size="large", navigation=object()) == [("card", (850, 600, 254, 72))]
+  assert movable(monkeypatch, {"sweet-spot": (6, 6, True)}) == []                                   # on StarPilot's own speed: no
+  assert movable(monkeypatch, {"sweet-spot": (172, 40, True)}, order=["backdrop"], navigation=object()) == []      # Galaxy draws it there itself
+
+
+def test_switched_off_in_the_editor_means_off(monkeypatch):
+  for navigation in (None, object()):
+    assert movable(monkeypatch, {"sweet-spot": (172, 40, False)}, navigation=navigation) == []
+
+
+def test_the_button_during_directions_keeps_to_the_cards_side(monkeypatch):
+  assert movable(monkeypatch, {"sweet-spot": (300, 60, True)}, navigation=object()) == [("button", (414, 177, 54, 54))]
+  assert movable(monkeypatch, {"sweet-spot": (20, 60, True)}, navigation=object()) == [("button", (84, 177, 54, 54))]
+  assert movable(monkeypatch, {"sweet-spot": (162, 102, True)}, navigation=object()) == [("button", (414, 177, 54, 54))]     # saved, but never touched
+
+
+def test_two_cards_follow_starpilots_rule(monkeypatch):
+  other = ("other", "f" * 64, [{"id": "theirs", "surface": "road", "title": "Theirs", "position": "left"}])
+  assert sorted(movable(monkeypatch, others=[other])) == [("card", (162, 102, 142, 42)), ("theirs", (162, 52, 142, 42))]
+  both = {"sweet-spot": (172, 40, True), "other": (162, 45, True)}
+  assert movable(monkeypatch, both, [other], ["other", "sweet-spot"]) == [("card", (172, 40, 142, 42))]
+  assert movable(monkeypatch, both, [other], ["sweet-spot", "other"]) == [("theirs", (162, 45, 142, 42))]
+
+
+def test_a_finger_on_starpilots_button_beside_the_card_stays_starpilots(monkeypatch):
+  movable(monkeypatch, {"sweet-spot": (700, 600, True)}, size="large")
+  assert movable.card.touched(840, 630) and movable.card.touched(1110, 630) and not movable.card.touched(800, 630)     # room all around
+  movable(monkeypatch, {"sweet-spot": (172, 40, True)})
+  assert movable.card.touched(315, 60) is False and movable.card.touched(313, 60) and movable.card.touched(165, 60)     # the speed limit begins at 314
+
+
+def test_the_round_button_is_there_all_the_time(monkeypatch):
+  corner = [("button", (414, 177, 54, 54))]
+  for navigation in (None, object()):                                    # directions start: it stays where it is
+    assert on_a_four(monkeypatch, shape="round", navigation=navigation) == corner
+    assert on_a_four(monkeypatch, "left", "round", navigation=navigation) == [("button", (84, 177, 54, 54))]
+  assert on_a_four(monkeypatch, shape="round", navigation=None, reversing=True) == []
+  for navigation in (None, object()):
+    assert movable(monkeypatch, shape="round", navigation=navigation) == corner
+    assert movable(monkeypatch, {"sweet-spot": (162, 102, True)}, shape="round", navigation=navigation) == corner     # saved, but never touched
+    assert movable(monkeypatch, {"sweet-spot": (20, 60, False)}, shape="round", navigation=navigation) == []
+    assert movable(monkeypatch, {"sweet-spot": (700, 400, True)}, shape="round", size="large", navigation=navigation) == [("button", (917, 376, 120, 120))]
+  for placed in ({}, {"sweet-spot": (942, 64, True)}, {"sweet-spot": (90, 90, True)}):      # never touched, saved untouched, on StarPilot's own speed
+    assert movable(monkeypatch, placed, shape="round", size="large") == [("button", (1159, 40, 120, 120))]
+
+
+def test_the_round_button_goes_where_the_card_was_dragged(monkeypatch):
+  assert movable(monkeypatch, {"sweet-spot": (150, 60, True)}, shape="round") == [("button", (194, 54, 54, 54))]         # the middle of Galaxy's wide card
+  assert movable(monkeypatch, {"sweet-spot": (150, 60, True)}, shape="round", navigation=object()) == [("button", (414, 177, 54, 54))]
+  assert movable(monkeypatch, {"sweet-spot": (370, 190, True)}, shape="round") == [("button", (414, 177, 54, 54))]       # a wide card would never fit here
+  (_, (left, top, *_)), = movable(monkeypatch, {"sweet-spot": (130, 60, True)}, shape="round")
+  assert 156 <= left <= 190 and 42 <= top <= 90                          # a bit on StarPilot's speed: the nearest free place
+
+
+def test_a_round_button_beside_another_modules_card(monkeypatch):
+  other = ("other", "f" * 64, [{"id": "theirs", "surface": "road", "title": "Theirs", "position": "left"}])
+  drawn = dict(movable(monkeypatch, {"sweet-spot": (165, 50, True), "other": (162, 45, True)}, [other], ["sweet-spot", "other"], shape="round"))
+  assert drawn["theirs"] == (162, 45, 142, 42) and load("hooks").apart(drawn["button"], drawn["theirs"])
 
 
 def test_a_small_button_while_directions_run(monkeypatch):
