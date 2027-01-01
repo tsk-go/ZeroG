@@ -9,13 +9,13 @@
       "author": "tsk-go",
       "experimental": true,
       "description": "Finds you a parking spot. Tap the card on the road screen, or use a steering wheel button you pick yourself, and it looks at the parked cars on both sides of the street, measures every gap, and tells you about one that fits your own car: tight, medium or large. You always park yourself.",
-      "notes": "0.2.0: start and stop the search with any steering wheel button StarPilot lets you assign. In Galaxy: Wheel Controls, Set up, pick 'Find a spot: start or stop', then give that Quick Select number to a button. Tried on a PC only, not on a road yet. It can't read parking signs and can miss a hydrant, a driveway or a bus stop, so always check before you park. A tap, your button, Reverse or Park ends the search. 'Slow down while looking' changes driving and is off until you turn it on: it only ever lowers the speed StarPilot aims at, gently, to about 15 mph, and needs StarPilot to control the speed. No steering, no Panda firmware. No picture and no place is saved or sent.",
+      "notes": "0.2.0: start and stop the search with any steering wheel button StarPilot lets you assign. In Galaxy: Wheel Controls, Set up, pick 'Find a spot: start or stop', then give that Quick Select number to a button. New voice with a soft piano before and after. Tried on a PC only, not on a road yet. It can't read parking signs and can miss a hydrant, a driveway or a bus stop, so always check before you park. A tap, your button, Reverse or Park ends the search. 'Slow down while looking' changes driving and is off until you turn it on: it only ever lowers the speed StarPilot aims at, gently, to about 15 mph, and needs StarPilot to control the speed. No steering, no Panda firmware. No picture and no place is saved or sent.",
       "settings": [
         {
           "id": "voice",
           "type": "toggle",
           "label": "Say it out loud",
-          "description": "\"Large spot on the right. Take over.\"",
+          "description": "\"Large spot on the right. Take over.\" With a soft piano before and after.",
           "default": true
         },
         {
@@ -116,13 +116,13 @@
         },
         {
           "path": "extension/large-left.wav",
-          "size": 215216,
-          "sha256": "1531e014d22fecc264943871620805da8084f5576c7663c85c4b67375474c86f"
+          "size": 467960,
+          "sha256": "47a9b15156cf49731fb3f30fce8451838ce44d4cfb8fedd0b91141d9bbe0bb42"
         },
         {
           "path": "extension/large-right.wav",
-          "size": 215080,
-          "sha256": "6082441178f9af2c0b2c4e04c600cfb85a94e8a00bc6224b3486a8a6b1e6b8ea"
+          "size": 457160,
+          "sha256": "5946dc158c1273aacab10a95a864abe9b77203179e582802099363b99c3f4b58"
         },
         {
           "path": "extension/lengths.json",
@@ -131,18 +131,18 @@
         },
         {
           "path": "extension/looking.wav",
-          "size": 114668,
-          "sha256": "600663ec02ef72308c0dde6cfe50f2002e2412f01a4c193db6cbe2b5ccd966ec"
+          "size": 342480,
+          "sha256": "2869a5586b57c21abc33b0bd5b7a9425164ec21e0ed1e475675762f22f8e1a96"
         },
         {
           "path": "extension/medium-left.wav",
-          "size": 224704,
-          "sha256": "5be63b83dabed2d76bef76cc94549142ec4f06ab072c6ed5ae34cb60de44dfc3"
+          "size": 476196,
+          "sha256": "9b1bfbb947bc007874fe9802de4f9ef4b3c6c90ed8d9e9880aeea4a5451fd333"
         },
         {
           "path": "extension/medium-right.wav",
-          "size": 222136,
-          "sha256": "ff255cb8befea5e1479edd8234bb697ea9379203a3dbc93abb90bbd132376248"
+          "size": 467364,
+          "sha256": "db0c6a7438538e1868002eb934c627b91c18509f5221b937e55f8911a9121cc3"
         },
         {
           "path": "extension/net.json",
@@ -151,23 +151,23 @@
         },
         {
           "path": "extension/over.wav",
-          "size": 88912,
-          "sha256": "50029cef8118fa2e48ca284509b7ce6137a8955a1dd9d8d9686a442b177b78ab"
+          "size": 314672,
+          "sha256": "dbababb17cc76bf17fa4afde63ef999bdccd5aae9d0d100e97e5cb2bf0096641"
         },
         {
           "path": "extension/service.py",
-          "size": 16293,
-          "sha256": "28931f0c92613605485cbb74d207a58a53ca1a35fba8aeba18205b2bae634afd"
+          "size": 16514,
+          "sha256": "48c4993dcb8dd6d2e47960cc165919e35b9b1bd29801b2ba46fe2b0bd2227661"
         },
         {
           "path": "extension/tight-left.wav",
-          "size": 200664,
-          "sha256": "5e59300e12c9be6d9bb288e2fa36ffd42ad4a305839ca64231bf28974d4d9ccc"
+          "size": 448356,
+          "sha256": "0c7a1a573332c5da5765b0bf4c3366e1643c3f06141d84f247b797b7804eccdb"
         },
         {
           "path": "extension/tight-right.wav",
-          "size": 193432,
-          "sha256": "1601a9156890e4b7dd59c5f35956b8eb540f739cd555a602ab1e3405be637f80"
+          "size": 436276,
+          "sha256": "fdb78d772bb7bb424b3adb026b189e658c666f3ccdf86b86261a4fbc3f21d37b"
         },
         {
           "path": "pictures/1-cover.jpg",

@@ -279,3 +279,31 @@ def test_a_slow_comma_looks_less_often(monkeypatch):
     m.busy(float(now))
     clock[0] += .5
   assert m.every == 3
+
+
+def test_every_sound_is_there_and_in_zerogs_format():
+  import wave
+  names = [f"{size}-{side}" for _, size in S.SIZES for side in ("left", "right")] + ["looking", "over"]
+  assert sorted(f.stem for f in HERE.glob("*.wav")) == sorted(names)
+  for name in names:
+    with wave.open(str(HERE / f"{name}.wav")) as w:
+      assert (w.getnchannels(), w.getsampwidth(), w.getframerate()) == (1, 2, 48000) and 1 < w.getnframes() / 48000 < 6
+
+
+def test_a_new_message_cuts_off_the_old_one(monkeypatch):
+  log = []
+
+  class Player:
+    def __init__(self, command, **_):
+      self.name = Path(command[-1]).stem
+      log.append("start " + self.name)
+    def poll(self):
+      return None
+    def terminate(self):
+      log.append("stop " + self.name)
+    def wait(self, _):
+      pass
+  monkeypatch.setattr(S, "PLAYER", None)
+  monkeypatch.setattr(S.subprocess, "Popen", Player)
+  S.play("looking", HERE), S.play("large-right", HERE), S.play("nothing", HERE)
+  assert log == ["start looking", "stop looking", "start large-right"]

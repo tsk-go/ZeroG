@@ -263,13 +263,21 @@ def own_car(files):
   return car_length(str(cp.carFingerprint), float(cp.wheelbase), known)
 
 
+PLAYER = None
+
+
 def play(name, folder):
+  """The way ZeroG plays a module's clips. The newest message wins."""
+  global PLAYER
   file = Path(folder) / f"{name}.wav"
   if file.is_file():
+    if PLAYER is not None and PLAYER.poll() is None:
+      PLAYER.terminate()
+      PLAYER.wait(.3)
     try:
-      subprocess.Popen(["aplay", "-q", str(file)], stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+      PLAYER = subprocess.Popen(["aplay", "-q", str(file)], stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
     except OSError:
-      pass
+      PLAYER = None
 
 
 def strip(curb, travelled):
