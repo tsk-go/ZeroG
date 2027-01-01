@@ -5,11 +5,11 @@
     {
       "id": "sweet-spot",
       "name": "Sweet Spot",
-      "version": "0.2.2",
+      "version": "0.3.0",
       "author": "tsk-go",
       "experimental": true,
       "description": "Finds you a parking spot. Tap the card on the road screen, or use a steering wheel button you pick yourself, and it looks at the parked cars on both sides of the street, measures every gap, and tells you about one that fits your own car: tight, medium or large. You always park yourself.",
-      "notes": "0.2.2: a small round button on the comma four while directions run, where they cover the card. 0.2.1: fixes the screen restarting at every touch. Start and stop the search with any steering wheel button StarPilot lets you assign. In Galaxy: Wheel Controls, Set up, pick 'Find a spot: start or stop', then give that Quick Select number to a button. New voice with a soft piano before and after. Tried on a PC only, not on a road yet. It can't read parking signs and can miss a hydrant, a driveway or a bus stop, so always check before you park. A tap, your button, Reverse or Park ends the search. 'Slow down while looking' changes driving and is off until you turn it on: it only ever lowers the speed StarPilot aims at, gently, to about 15 mph, and needs StarPilot to control the speed. No steering, no Panda firmware. No picture and no place is saved or sent.",
+      "notes": "0.3.0: new eyes, for day and night. They look at the ground itself, so a car further on no longer hides a free spot, they follow the bends of the road, and they tell parked cars from driving ones. Checked on a PC with 44 minutes of real drives. The left side only counts where there is no lane line on your left. Start and stop the search with any steering wheel button StarPilot lets you assign. In Galaxy: Wheel Controls, Set up, pick 'Find a spot: start or stop', then give that Quick Select number to a button. New voice with a soft piano before and after. Not tried in a car yet. It can't read parking signs and can miss a hydrant, a driveway or a bus stop, so always check before you park. A tap, your button, Reverse or Park ends the search. 'Slow down while looking' changes driving and is off until you turn it on: it only ever lowers the speed StarPilot aims at, gently, to about 15 mph, and needs StarPilot to control the speed. No steering, no Panda firmware. No picture and no place is saved or sent.",
       "settings": [
         {
           "id": "voice",
@@ -46,7 +46,7 @@
           "id": "left",
           "type": "toggle",
           "label": "Look on the left side, too",
-          "description": "For one-way streets.",
+          "description": "For one-way streets. It stays quiet where there is a lane line on your left.",
           "default": true
         },
         {
@@ -118,8 +118,8 @@
       "files": [
         {
           "path": "extension/hooks.py",
-          "size": 14112,
-          "sha256": "c0438ad0c2d958e139591ec0814461ba56f1f42cb8f92242b08eb9ce6b0304c2"
+          "size": 14244,
+          "sha256": "19e6bdb524391c3a30b7ee30c79c675902c9cf52bb6af7d00c81b3982bfe60c3"
         },
         {
           "path": "extension/large-left.wav",
@@ -153,8 +153,8 @@
         },
         {
           "path": "extension/net.json",
-          "size": 50757,
-          "sha256": "e80ee84126025c5cae8b0861efedf15b24acaad0f0bf851d9ff7c9b0b3b7238c"
+          "size": 87641,
+          "sha256": "fa3e0250ad2ec37d790635a316a2c7198b822b629c51f1059091995468530d73"
         },
         {
           "path": "extension/over.wav",
@@ -162,9 +162,14 @@
           "sha256": "dbababb17cc76bf17fa4afde63ef999bdccd5aae9d0d100e97e5cb2bf0096641"
         },
         {
+          "path": "extension/rules.json",
+          "size": 325,
+          "sha256": "6ade8662985ba650f5fc3f5175c5dcc79a4a88173b34f068a7710913e4654f99"
+        },
+        {
           "path": "extension/service.py",
-          "size": 16514,
-          "sha256": "48c4993dcb8dd6d2e47960cc165919e35b9b1bd29801b2ba46fe2b0bd2227661"
+          "size": 23681,
+          "sha256": "d7bb8b0a99b24a66f5ee36236e67b64aca77337ef73b72060c753261b08a4c79"
         },
         {
           "path": "extension/tight-left.wav",

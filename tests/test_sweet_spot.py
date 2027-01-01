@@ -24,27 +24,42 @@ def load(name):
 S = load("service")
 S.np = np
 CAR = 5.0
-ROW = [(0, 30)]                                  # cars bumper to bumper, as one long car
 
 
-def street(*gaps, end=120):
-  """parked cars everywhere but in the gaps: (start, length)"""
+def street(*gaps, end=130, each=5.2, between=.9):
+  """Parked cars, one behind the other, but not in the gaps: (start, length)"""
   cars, at = [], 0.
-  for start, length in gaps:
-    cars.append((at, start))
+  for start, length in [*gaps, (end, 0)]:
+    n = max(1, round((start - at) / (each + between)))
+    step = (start - at) / n
+    cars += [(at + k * step + (between if k else 0), at + (k + 1) * step) for k in range(n)]
     at = start + length
-  return [*cars, (at, end)]
+  return cars
 
 
-def drive(finder, cars, meters=70, speed=6., gear="drive", free=False, side=1, begin=0., blind=()):
+def view(cars, at, t=0., row=2.7, moving=0., noise=None):
+  """What good eyes see from here: a car on every line and distance where one covers the ground or hides it"""
+  out = np.zeros((len(S.LINES), len(S.AHEAD)))
+  for i, y in enumerate(S.LINES):
+    for j, x in enumerate(S.AHEAD):
+      near = x * min(1., row / y)                # from here on the way to that piece of ground runs through the row of cars
+      hit = y >= row and any(a + moving * t - at < x and b + moving * t - at > near for a, b in cars)
+      out[i, j] = (.9 if hit else .07) if noise is None else np.clip((.85 if hit else .12) + noise.normal(0, .22), .01, .99)
+  return out
+
+
+def drive(finder, cars, meters=80, speed=6., gear="drive", free=False, side=1, begin=0., blind=(), bend=0., line=0., every=.25, **look):
   """Four looks a second. Everything it said and every speed it asked for."""
-  said, speeds, t = [], [], begin
-  for i in range(int(meters / speed * 4)):
-    at, t = i * speed / 4, begin + i / 4
-    cells = None if i in blind else {side: [(a / 2, .9 if any(s <= at + a / 2 < e for s, e in cars) else .1) for a in range(12, 38)]}
-    finder.step(t, speed, gear, free, cells)
+  said, speeds = [], []
+  for i in range(int(meters / speed / every)):
+    at, t = i * speed * every, begin + i * every
+    seen = None
+    if i not in blind and finder.looking:
+      mask = finder.ask((side,))[side]
+      seen = {side: np.where(mask, view(cars, at, t, **look), np.nan)}
+    finder.step(t, speed, gear, free, seen, bend, line)
     if finder.say:
-      said.append((finder.say, round(finder.found["start"], 1), round(finder.found["gap"], 1)))
+      said.append((finder.say, finder.found["start"], finder.found["gap"], finder.found["start"] - finder.travelled))
       finder.say = None
     speeds.append(finder.ceiling)
   return said, speeds
@@ -56,46 +71,82 @@ def searching(**settings):
   return finder
 
 
-@pytest.mark.parametrize("gap,name", [(5.5, None), (6, "tight"), (7, "medium"), (8, "large"), (20, None)])
-def test_sizes_are_for_this_car(gap, name):
-  said, _ = drive(searching(), street((40, gap)))
-  assert said == ([(f"{name}-right", 40., float(gap))] if name else [])
+ROW = street()
+
+
+@pytest.mark.parametrize("speed", [3., 6., 10.])
+@pytest.mark.parametrize("gap,names", [(4.5, ()), (6.6, ("tight", "medium")), (9, ("large",)), (20, ("large",))])
+def test_sizes_are_for_this_car_at_any_speed(gap, names, speed):
+  said, _ = drive(searching(), street((40, gap)), speed=speed)
+  assert len(said) == bool(names)
+  for name, start, length, _ in said:
+    assert name.split("-")[0] in names and abs(start - 40) < 1.5 and abs(length - gap) < 1.5
 
 
 def test_the_same_gap_is_smaller_for_a_longer_car():
   assert S.size(7, 4.2) == "large" and S.size(7, 5.0) == "medium" and S.size(7, 6.1) == "tight" and S.size(7, 6.5) is None
 
 
-def test_a_spot_is_told_once_and_before_the_car_gets_there():
-  finder = searching()
-  told = []
-  for i in range(60):
-    at = i * 1.5
-    finder.step(i / 4, 6., "drive", False, {1: [(a / 2, .1 if 40 <= at + a / 2 < 48 else .9) for a in range(12, 38)]})
-    if finder.say:
-      told.append(40 - finder.travelled)
-      finder.say = None
-  assert len(told) == 1 and told[0] > 3
+def test_every_spot_is_told_once():
+  said, _ = drive(searching(), street((40, 9), (70, 8)), meters=100)
+  assert [round(start / 10) for _, start, _, _ in said] == [4, 7]
 
 
-def test_left_side():
-  said, _ = drive(searching(), street((40, 8)), side=-1)
-  assert said[0][0] == "large-left"
+def test_a_shaky_eye_is_enough():
+  right = wrong = 0
+  for seed in range(12):
+    said, _ = drive(searching(), street((45, 9)), noise=np.random.default_rng(seed))
+    right += any(abs(start - 45) < 3 for _, start, _, _ in said)
+    wrong += sum(abs(start - 45) >= 3 for _, start, _, _ in said)
+  assert right >= 10 and wrong <= 1
+
+
+def test_left_side_only_without_a_lane_line():
+  assert drive(searching(), street((40, 9)), side=-1)[0][0][0] == "large-left"
+  assert drive(searching(), street((40, 9)), side=-1, line=.9)[0] == []
 
 
 def test_smallest_spot():
-  assert drive(searching(smallest="large"), street((40, 7)))[0] == []
-  assert len(drive(searching(smallest="medium"), street((40, 7)))[0]) == 1
+  assert drive(searching(smallest="large"), street((40, 6.4)))[0] == []
+  assert len(drive(searching(smallest="tight"), street((40, 6.6)))[0]) == 1
 
 
 def test_an_open_end_is_no_spot():
-  assert drive(searching(), [(0, 40)])[0] == []             # the row ends: nobody parks behind it, maybe a crossing
-  assert drive(searching(), [(40, 120)])[0] == []
+  assert drive(searching(), street(end=40))[0] == []         # the row ends: nobody parks behind it, maybe a crossing
+  assert drive(searching(), [(a + 40, b + 40) for a, b in street()])[0] == []
+
+
+def test_no_spot_on_a_street_without_parked_cars():
+  assert drive(searching(), [(30, 31.5), (40, 41.5)])[0] == []          # two trash cans
+
+
+@pytest.mark.parametrize("moving", [-11., -6., 4., 9.])
+def test_a_gap_between_driving_cars_is_no_spot(moving):
+  cars = [(a, a + 4.8) for a in range(-400, 700, 14)]
+  assert drive(searching(), cars, meters=150, moving=moving)[0] == []
+
+
+def test_around_the_corner_it_starts_over():
+  finder = searching()
+  drive(finder, street((40, 9)), meters=30)
+  mask = finder.ask((1,))
+  finder.step(5.2, 6., "drive", False, {1: np.where(mask[1], .1, np.nan)}, None)
+  assert finder.curbs[1].old == [] and finder.say is None
+  for i in range(300):                           # a long way around the corner, and the card still gets its picture of the street
+    finder.step(5.4 + i / 4, 6., "drive", False, {1: np.full(mask[1].shape, np.nan)}, None)
+    assert len(finder.curbs[1].strip(finder.travelled)) == 22
+  assert set(finder.curbs[1].strip(finder.travelled)) == {-1}
+
+
+def test_a_long_search_keeps_its_size():
+  finder = searching()
+  drive(finder, [(a, a + 5.) for a in range(0, 3200, 6)], meters=3000, speed=12.)
+  assert finder.looking and finder.curbs[1].car.shape == (len(S.LINES), 212) and finder.travelled > 2900
 
 
 def test_only_a_tap_starts_it():
   finder = S.Finder({}, CAR)
-  assert drive(finder, street((40, 8)))[0] == [] and not finder.looking
+  assert drive(finder, street((40, 9)))[0] == [] and not finder.looking
 
 
 @pytest.mark.parametrize("gear", ["park", "reverse"])
@@ -143,7 +194,7 @@ def test_a_long_pause_forgets_the_street():
   finder = searching()
   drive(finder, street((40, 8)), meters=20)
   finder.step(100., 6., "drive", False, None)
-  assert not finder.curbs[1].odds and finder.looking
+  assert not finder.curbs and finder.looking
 
 
 def test_length_from_the_list_or_the_wheelbase():
@@ -167,10 +218,23 @@ def test_a_point_lands_where_openpilot_puts_it():
 @pytest.mark.parametrize("shape", [(1208, 1928), (760, 1344)])
 def test_both_cameras_see_far_enough(shape):
   picture = np.random.default_rng(0).integers(0, 255, shape, np.uint8)
-  seen = S.read(picture, S.Net(HERE / "net.json"), (1, -1), (0., 0., 0.), 1.22)
-  assert set(seen) == {1, -1}
-  for cells in seen.values():
-    assert min(a for a, _ in cells) <= 10 and max(a for a, _ in cells) == 19 and all(0 <= p <= 1 for _, p in cells)
+  asked = {side: S.Curb().wanted() for side in (1, -1)}
+  assert all(20 < mask.sum() < 45 for mask in asked.values())           # a look has to stay cheap
+  seen = S.read(picture, S.Net(HERE / "net.json"), asked, (0., 0., 0.), 1.22, (np.arange(0, 60, 2.), np.zeros(30)))
+  for side, chances in seen.items():
+    told = np.isfinite(chances)
+    assert not (told & ~asked[side]).any() and told.sum() > .7 * asked[side].sum() and ((chances[told] >= 0) & (chances[told] <= 1)).all()
+    assert told[:, [S.AHEAD.index(11), S.AHEAD.index(16)]].any(0).all()
+
+
+def test_bends_of_the_road_move_the_looks():
+  picture = np.tile(np.linspace(0, 255, 1928).astype(np.uint8), (1208, 1))
+  net = lambda cuts: cuts.mean((1, 2)) / 255
+  asked = {1: np.ones((len(S.LINES), len(S.AHEAD)), bool)}
+  x = np.arange(0, 60, 2.)
+  straight, bent = (S.read(picture, net, asked, (0., 0., 0.), 1.22, (x, x ** 2 * k))[1][2] for k in (0., .003))
+  near, far = S.AHEAD.index(13), S.AHEAD.index(28)
+  assert 0 < bent[near] - straight[near] < .07 < .1 < bent[far] - straight[far]
 
 
 # ---- the lower speed
@@ -369,7 +433,9 @@ def test_the_wheel_button_starts_and_stops_it(monkeypatch):
 
 def test_words_for_every_mood():
   H = load("hooks")
-  assert H.words({"mood": "found", "size": "large", "side": "left", "ahead": 5}, False) == ("Large spot", "On the left")
+  assert H.words({"mood": "found", "size": "large", "side": "left", "ahead": 5}, False) == ("Large spot", "On the left, 15 ft")
+  assert H.words({"mood": "found", "size": "tight", "side": "right", "ahead": 5.2}, True) == ("Tight spot", "On the right, 5 m")
+  assert H.words({"mood": "found", "size": "tight", "side": "right", "ahead": 1}, False)[1] == "On the right" and H.words({"mood": "found", "size": "tight", "side": "right", "ahead": -2}, False)[1] == "Right here"
   assert H.words({"mood": "looking", "sees": False}, False)[1] == "Can't see yet" and H.words({"mood": "unknown"}, False) is None and H.words({}, False) is None
   assert struct.calcsize("<Qf") == H.CEILING.size == S.CEILING.size
 

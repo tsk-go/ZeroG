@@ -21,7 +21,9 @@ def words(data, metric):
   """(first line, second line) of the card, or None."""
   mood = data.get("mood")
   if mood == "found":
-    return f"{str(data['size']).capitalize()} spot", ("On the right" if data["side"] == "right" else "On the left") if data.get("ahead", 0) > 0 else "Right here"
+    ahead = data.get("ahead", 0)
+    near = "" if ahead < 2 else f", {round(ahead)} m" if metric else f", {5 * round(ahead * 3.28 / 5)} ft"
+    return f"{str(data['size']).capitalize()} spot", ("On the right" if data["side"] == "right" else "On the left") + near if ahead > 0 else "Right here"
   if mood == "looking":
     return "Looking", ("Slowing" if data.get("slowing") else "Both sides" if max(data.get("left") or [-1]) >= 0 else "Right side") if data.get("sees") else "Can't see yet"
   if mood == "idle":

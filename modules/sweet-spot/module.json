@@ -1,7 +1,7 @@
 {
   "id": "sweet-spot",
   "name": "Sweet Spot",
-  "version": "0.2.2",
+  "version": "0.3.0",
   "author": "tsk-go",
   "experimental": true,
   "categories": [
@@ -9,7 +9,7 @@
     "Utilities"
   ],
   "description": "Finds you a parking spot. Tap the card on the road screen, or use a steering wheel button you pick yourself, and it looks at the parked cars on both sides of the street, measures every gap, and tells you about one that fits your own car: tight, medium or large. You always park yourself.",
-  "notes": "0.2.2: a small round button on the comma four while directions run, where they cover the card. 0.2.1: fixes the screen restarting at every touch. Start and stop the search with any steering wheel button StarPilot lets you assign. In Galaxy: Wheel Controls, Set up, pick 'Find a spot: start or stop', then give that Quick Select number to a button. New voice with a soft piano before and after. Tried on a PC only, not on a road yet. It can't read parking signs and can miss a hydrant, a driveway or a bus stop, so always check before you park. A tap, your button, Reverse or Park ends the search. 'Slow down while looking' changes driving and is off until you turn it on: it only ever lowers the speed StarPilot aims at, gently, to about 15 mph, and needs StarPilot to control the speed. No steering, no Panda firmware. No picture and no place is saved or sent.",
+  "notes": "0.3.0: new eyes, for day and night. They look at the ground itself, so a car further on no longer hides a free spot, they follow the bends of the road, and they tell parked cars from driving ones. Checked on a PC with 44 minutes of real drives. The left side only counts where there is no lane line on your left. Start and stop the search with any steering wheel button StarPilot lets you assign. In Galaxy: Wheel Controls, Set up, pick 'Find a spot: start or stop', then give that Quick Select number to a button. New voice with a soft piano before and after. Not tried in a car yet. It can't read parking signs and can miss a hydrant, a driveway or a bus stop, so always check before you park. A tap, your button, Reverse or Park ends the search. 'Slow down while looking' changes driving and is off until you turn it on: it only ever lowers the speed StarPilot aims at, gently, to about 15 mph, and needs StarPilot to control the speed. No steering, no Panda firmware. No picture and no place is saved or sent.",
   "settings": [
     {
       "id": "voice",
@@ -46,7 +46,7 @@
       "id": "left",
       "type": "toggle",
       "label": "Look on the left side, too",
-      "description": "For one-way streets.",
+      "description": "For one-way streets. It stays quiet where there is a lane line on your left.",
       "default": true
     },
     {
