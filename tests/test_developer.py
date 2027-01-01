@@ -65,6 +65,27 @@ class DeveloperTools(unittest.TestCase):
     self.run_tool("create", "--experimental", "true", "invalid", "--kind", "dashboard", "--signal", "vehicle.unknown", success=False)
     self.assertFalse((self.repo / "modules/invalid").exists())
 
+  def test_shortcuts_are_a_separate_edition(self):
+    import studio
+    import zerog
+
+    path = self.repo / "modules/dashboard/module.json"
+    item = json.loads(path.read_bytes())
+    shortcut = {"events": ["shortcut"], "mode": "driving", "shortcuts": {"ping": "Ping"}}
+    item["extension"] = {"version": 1, "access": ["python"], "service": {"events": ["startup"]}}
+    studio.edit_manifest(zerog, item, {"service": shortcut})
+    self.assertIn("actions", item["extension"]["access"])
+    path.write_text(json.dumps(item))
+    self.run_tool("create", "--experimental", "true", "other", "--kind", "dashboard")
+    subprocess.run([sys.executable, "-B", "catalog.py", "--starpilot", str(self.checkout)], cwd=self.repo, check=True, timeout=30)
+    catalog = json.loads((self.repo / "zerog.json").read_bytes())
+    self.assertLess(catalog["format"], 17)
+    self.assertEqual(catalog["editions"][0]["format"], 17)
+    self.assertEqual(catalog["editions"][0]["modules"][0]["id"], "dashboard")
+    self.assertEqual(zerog.samples(None, None, shortcut), [{"event": "shortcut", "data": {"id": "ping"}}])
+    studio.edit_manifest(zerog, item, {"service": {"events": ["tick"]}})
+    self.assertNotIn("shortcuts", item["extension"]["service"])
+
   def test_manifest_form(self):
     from argparse import Namespace
     from unittest.mock import patch

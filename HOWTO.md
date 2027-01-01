@@ -305,6 +305,36 @@ A caret keeps the first nonzero component fixed. Pin a prerelease exactly. If yo
 
 Ranges, optional dependencies, text and private settings, CAN subscriptions and service messages need `Studio: 1` and catalog format 12. Run the generator once. It groups packages by the features they need in the same `zerog.json`. Check each package against the oldest release you're telling people it works on.
 
+## Steering wheel buttons and Quick Select
+
+In Studio, open **Manifest → Wheel buttons and Quick Select** on a module with a service. Choose **always** or **driving** under **Run service**. Click **+ Add shortcut**, enter an ID and a label, then save. Studio adds the event and the permission. You still write what the button does in `files/extension/service.py`.
+
+If you're editing `module.json` yourself, merge these fields into `extension`. Keep the events and permissions you already use.
+
+```json
+{
+  "version": 1,
+  "access": ["python", "actions"],
+  "service": {
+    "mode": "driving",
+    "events": ["shortcut"],
+    "shortcuts": {"toggle_overlay": "Toggle overlay"}
+  }
+}
+```
+
+Inside your existing `handle(event, data, context)`, check `event == "shortcut"` and `data["id"] == "toggle_overlay"`. Pick an ID you'll keep. You can change the label later without making everyone reassign their buttons.
+
+To test it on your computer, replay this line in Studio.
+
+```json
+{"event":"shortcut","data":{"id":"toggle_overlay"}}
+```
+
+On the comma, enable the module and restart if prompted. In Galaxy, go to **Wheel Controls → Set up**, pick the action under **ZeroG** and enable its Quick Select slot. Assign that number to a supported button. On a supported Tesla, select the action directly for a right wheel nudge or hold.
+
+You can offer up to eight shortcuts per service. Leave anything that needs the car to be parked on its regular Galaxy `action`. A shortcut runs onroad and a press can be dropped if your service is busy or unavailable.
+
 ## Service inputs
 
 Use `python3 zerog.py api` to see what the checkout already provides. Stick with the standard events if they have what you need.

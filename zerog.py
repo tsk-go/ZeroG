@@ -87,7 +87,7 @@ def folder(key):
 EVENT_ACCESS = {
   "navigation": "navigation", "route": "navigation", "externalgps": "location", "location": "location", "model": "models",
   "sensors": "sensors", "rotation": "sensors", "vehicle": "vehicle", "controls": "vehicle", "engage": "vehicle",
-  "disengage": "vehicle", "radar": "vehicle", "action": "actions",
+  "disengage": "vehicle", "radar": "vehicle", "action": "actions", "shortcut": "actions",
 }
 
 
@@ -408,7 +408,8 @@ def settings_for(item, path):
 def samples(path, binding, service):
   if not path:
     require(not binding, "Pass --events with args, kwargs and stock for each sample")
-    return [{"event": name, "data": {"time": 1.0} if name == "tick" else {}} for name in ("startup", "tick") if name in service["events"]]
+    rows = [{"event": name, "data": {"time": 1.0} if name == "tick" else {}} for name in ("startup", "tick") if name in service["events"]]
+    return rows or [{"event": "shortcut", "data": {"id": key}} for key in service.get("shortcuts", {})]
 
   require(path.stat().st_size <= 4 * 1024**2, "Use up to 4 MiB of JSON lines")
   rows = []
@@ -426,6 +427,8 @@ def samples(path, binding, service):
               f"{where}: provide stock, an optional args list and an optional kwargs object")
     else:
       require(row.get("event") in service["events"], f"{where}: expected one of {', '.join(service['events'])}")
+      if row["event"] == "shortcut":
+        require(isinstance(row.get("data"), dict) and row["data"].get("id") in service.get("shortcuts", {}), f"{where}: unknown shortcut ID")
     rows.append(row)
     require(len(rows) <= 10000, "Supply at most 10000 events")
   return rows

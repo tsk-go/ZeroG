@@ -76,7 +76,7 @@ def edit_manifest(sdk, item, changes, drive_events=()):
   if "service" in changes:
     config = changes["service"]
     service = ext["service"]
-    sdk.require(config.keys() <= {"mode", "period", "events"}, "Check the service settings")
+    sdk.require(config.keys() <= {"mode", "period", "events", "shortcuts"}, "Check the service settings")
     if "events" in config:
       events = set(config["events"])
       sdk.require(events & {"message", "can"} == set(service["events"]) & {"message", "can"}, "Keep the message and CAN filters in your editor")
@@ -84,6 +84,8 @@ def edit_manifest(sdk, item, changes, drive_events=()):
       if events.intersection(drive_events):
         extra.add("vehicle")
       ext["access"] = sorted(set(ext["access"]) | extra)
+      if "shortcut" not in events:
+        service.pop("shortcuts", None)
     service.update(config)
   for key, options in changes.get("views", {}).items():
     view = next(v for v in ext["views"] if v["id"] == key)

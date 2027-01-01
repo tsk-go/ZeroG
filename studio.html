@@ -518,7 +518,8 @@ async function preview(device) {
 $("binding").onchange=()=>{
   $("allow").checked=false
   $("run").disabled=true
-  $("events").value=$("binding").value?'{"args":[],"stock":null}':(ext.service?.events||[]).map(event=>JSON.stringify({event,data:{}})).join("\n")
+  $("events").value=$("binding").value?'{"args":[],"stock":null}':(ext.service?.events||[]).flatMap(event=>
+    event==="shortcut"?Object.keys(ext.service.shortcuts).map(id=>JSON.stringify({event,data:{id}})):[JSON.stringify({event,data:{}})]).join("\n")
   if($("binding").value==="road.render" && ext.access?.includes("head_pose")){
     $("events").value=[-0.1,0.1,null].map(x=>JSON.stringify({stock:null,
       head_pose:x===null?null:{x,y:0,pitch:0,yaw:0,roll:0}})).join("\n")
@@ -678,12 +679,14 @@ function drawManifest() {
   box.replaceChildren()
   if(service) {
     const s=draft.service={events:[...service.events],period:service.period??5,mode:service.mode??"always"}
+    if(service.shortcuts)s.shortcuts={...service.shortcuts}
     draft.originalService=JSON.stringify(s)
     const row=el("div","","fields"),tags=el("div","","tags")
     const period=field(s,"period","number")
     Object.assign(period,{required:true,min:1,max:86400,step:1})
     row.append(line("Run service",field(s,"mode","select",["parked","always","driving"])),line("Interval in seconds",period))
     for(const event of workspace.api.events) {
+      if(event==="shortcut")continue
       const input=el("input"), label=el("label",event)
       input.type="checkbox"
       input.checked=s.events.includes(event)
@@ -693,6 +696,37 @@ function drawManifest() {
       tags.append(label)
     }
     box.append(el("h2","Service inputs"),row,el("p","Select events for handle(). Configure CAN filters and message topics in your editor."),tags)
+    if(workspace.api.versions.Shortcuts===1) {
+      const list=el("div"), add=btn("+ Add shortcut",()=>addShortcut("",""))
+      function sync() {
+        const entries=[...list.children].map(row=>[...row.querySelectorAll("input")].map(i=>i.value.trim()))
+        s.events=s.events.filter(v=>v!=="shortcut")
+        if(entries.length){
+          s.events.push("shortcut")
+          s.shortcuts=Object.fromEntries(entries)
+        }else delete s.shortcuts
+        for(const [i,row] of [...list.children].entries()){
+          const duplicate=entries.some(([id],j)=>i!==j && id===entries[i][0])
+          row.querySelector("input").setCustomValidity(duplicate?"Use a different shortcut ID":"")
+        }
+        add.disabled=entries.length>=8
+        markDirty()
+      }
+      function addShortcut(id,label){
+        const row=el("div","","editorRow"), key=el("input"), title=el("input")
+        Object.assign(key,{value:id,placeholder:"Shortcut ID",required:true,maxLength:48,pattern:"[a-z][a-z0-9_]*"})
+        Object.assign(title,{value:label,placeholder:"Button label",required:true,maxLength:32})
+        key.setAttribute("aria-label","Shortcut ID")
+        title.setAttribute("aria-label","Button label")
+        row.append(key,title,btn("Remove",()=>{row.remove();sync()}))
+        row.oninput=sync
+        list.append(row)
+        if(!id){key.focus();sync()}
+      }
+      for(const [id,label] of Object.entries(service.shortcuts||{}))addShortcut(id,label)
+      add.disabled=list.children.length>=8
+      box.append(el("h2","Wheel buttons and Quick Select"),el("p",'Use driving or always mode. Handle the shortcut event in service.py and read data["id"]. Keep the ID when you rename a button.'),list,add)
+    }
   }
   const views=$("viewFields")
   views.hidden=!draft.views.length
