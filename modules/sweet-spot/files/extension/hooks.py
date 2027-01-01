@@ -11,6 +11,7 @@ CEILING = struct.Struct("<Qf")                   # the service's message: monoto
 OLDEST = 1_200_000_000                           # ns: a message older than this is no reason to slow down
 LOWEST, HIGHEST = 4., 13.4                       # m/s it may ask for
 GREEN, INK = (77, 240, 168), (4, 23, 15)
+ROUND = {"right": (414, 177, 54, 54), "left": (84, 177, 54, 54)}      # the small button on a comma four
 CARD = None
 SPEED = {"planner": None, "sock": None, "last": None, "broken": False}
 
@@ -28,21 +29,43 @@ def words(data, metric):
   return None
 
 
+class Asked(dict):
+  """StarPilot goes through a module's road cards only when nothing more important is on the screen. This notes that it did."""
+  asked = False
+
+  def items(self):
+    self.asked = True
+    return super().items()
+
+
 def card(settings):
   from openpilot.starpilot.software import zerog_services as services
-  from openpilot.starpilot.software.zerog_views import Renderer
+  from openpilot.starpilot.software.zerog_views import Renderer, road_clear
   from openpilot.starpilot.ui.presentation import FontRole
 
   class Card(Renderer):
-    seen, refresh, state, bounds, drawn, down, sock, broken = {}, 0., None, None, 0., False, None, False
+    seen, refresh, state, bounds, drawn, down, sock, broken, what, since = {}, 0., None, None, 0., False, None, False, None, 0.
+
+    def __init__(self, views):
+      super().__init__(views)
+      self.road_views = Asked(self.road_views)
 
     def road(self, next_call, settings, owner, state):
       self.state, self.bounds = state, None      # no card, no button
+      self.road_views.asked = False
       try:
         listen(self, owner)
       except AttributeError:                     # another StarPilot release: a card to look at, without the tap
         pass
-      return super().road(next_call, settings, owner, state)
+      result = super().road(next_call, settings, owner, state)
+      profile = owner.fonts.profile
+      if self.road_views.asked and self.bounds is None and state.navigation is not None and profile == "compact":
+        for side, key in self.road_views.items():      # directions cover the card's place: a small button in a corner instead
+          for place in (ROUND[side], ROUND["left" if side == "right" else "right"]):
+            if road_clear(state, profile, place):
+              self.paint(owner, key, place, time.monotonic(), road=True)
+              break
+      return result
 
     def paint(self, owner, key, bounds, now, *, road=False, arrow=0):
       if now >= self.refresh:
@@ -55,13 +78,21 @@ def card(settings):
       lines = words(self.seen, bool(getattr(self.state, "metric", False)))
       if lines:
         self.bounds, self.drawn = bounds, time.monotonic()
-        draw(owner, self.seen, lines, bounds, FontRole)
+        what = self.seen["mood"], self.seen.get("size"), self.seen.get("side")
+        if what != self.what:
+          self.what, self.since = what, self.drawn
+        if bounds[2] == bounds[3]:
+          small(owner, self.seen, bounds, FontRole, self.drawn, self.drawn - self.since, settings.get("motion", True) is True)
+        else:
+          draw(owner, self.seen, lines, bounds, FontRole)
 
     def touched(self, x, y):
       if self.bounds is None or time.monotonic() - self.drawn > 1:      # not on the screen now: the touch isn't for us
         return False
       left, top, width, height = self.bounds
       edge = height * .35                        # a finger is wider than the card's rim
+      if width == height:                        # the round one: StarPilot's own icons begin right beside it
+        return left - edge <= x < left + width + 6 and top - edge <= y < top + height + edge
       return left - edge <= x < left + width + edge and top - edge <= y < top + height + edge
 
     def connect(self):
@@ -158,6 +189,74 @@ def draw(owner, data, lines, bounds, roles):
 
   text(lines[0], h * .36, y + h * .1, ink if found else rl.WHITE)
   text(lines[1], h * .3, y + h * .54, ink if found else rl.Color(190, 198, 222, 255))
+
+
+def small(owner, data, bounds, roles, now, age, moving):
+  """The round button. Gray glass = off. A light going around = looking. Bright = a spot, with its size and side.
+  age: seconds since this began. Everything stays inside 1.12 x the button, so it never reaches StarPilot's own icons."""
+  from openpilot.starpilot.ui.raylib import rl
+  x, y, size, _ = bounds
+  r, fonts = size / 2, owner.fonts
+  middle, mood = rl.Vector2(x + r, y + r), data["mood"]
+  idle, found = mood == "idle", mood == "found"
+  blind = mood == "looking" and not data.get("sees")
+  beat = .5 - .5 * math.cos(now * 2 * math.pi / 1.8) if moving else .6
+
+  def mix(a, b, part):
+    return tuple(int(p + (q - p) * part) for p, q in zip(a, b, strict=True))
+
+  def disc(radius, tint, alpha=255):
+    rl.draw_circle_v(middle, r * radius, rl.Color(*tint, int(alpha)))
+
+  def ring(inner, outer, tint, alpha=255, start=0., end=360.):
+    rl.draw_ring(middle, r * inner, r * outer, start, end, max(3, int((end - start) / 7)), rl.Color(*tint, int(alpha)))
+
+  light = (255, 190, 90) if blind else GREEN
+  if not idle:                                   # the glow
+    for k in range(5):
+      disc(1.12 - .045 * k, light, (16 + 20 * beat) * (1 + .25 * k))
+  dark, bright = ((9, 12, 26), (46, 54, 86)) if idle else ((36, 212, 150), (200, 255, 230)) if found else ((40, 26, 8), (120, 82, 26)) if blind else ((4, 30, 26), (18, 104, 78))
+  disc(.93, dark, 120)                           # a soft edge
+  for k in range(9):                             # glass: brighter toward the top
+    part = k / 8
+    rl.draw_circle_v(rl.Vector2(x + r, y + r * (1 - .3 * part)), r * (.9 - .62 * part), rl.Color(*mix(dark, bright, part * .8), 244 if k == 0 else 70))
+
+  if found:
+    ring(.84, .9, (235, 255, 247), 235)
+    if moving and age < 1.5:                     # two ripples, once
+      for late in (0., .35):
+        part = (age - late) / .9
+        if 0 < part < 1:
+          ring(.9 + .19 * part, .94 + .19 * part, (235, 255, 247), 230 * (1 - part))
+    pop = 1 + .38 * math.exp(-age * 7) * math.cos(age * 16) if moving and age < 1. else 1.
+    side = 0 if data.get("ahead", 0) <= 0 else 1 if data["side"] == "right" else -1
+    letter, tall = {"tight": "S", "medium": "M", "large": "L"}.get(data["size"], ""), int(r * 1.05 * pop)
+    wide = fonts.measure(letter, roles.BOLD, tall).width
+    ink = rl.Color(*INK, 255)
+    fonts.draw(letter, roles.BOLD, tall, x + r - wide / 2 - side * r * .2, y + r - tall * .52, ink)
+    if side:
+      push = .05 * beat if moving else 0.
+      tip, back, h = x + r * (1 + side * (.68 + push)), x + r * (1 + side * (.34 + push)), r * .25
+      a, b = rl.Vector2(back, y + r - h), rl.Vector2(back, y + r + h)
+      rl.draw_triangle(rl.Vector2(tip, y + r), a if side > 0 else b, b if side > 0 else a, ink)
+    return
+
+  if idle:
+    ring(.84, .9, (128, 138, 178), 255)
+    ring(.84, .9, (214, 222, 250), 210, 215., 325.)
+  else:
+    ring(.78, .9, light, 255 if blind or not moving else 130)
+    if moving and not blind:                     # the light going around, with a tail
+      head = now * 200 % 360
+      for k in range(12):
+        ring(.77, .92, mix((225, 255, 255), (70, 225, 255), k / 11), 255 * (1 - k / 12), head - 14 * (k + 1), head - 14 * k)
+  gray = (150, 158, 190)
+  for at, wide, high, tint in ((-.42, .2, .58, gray if idle else (255, 255, 255)), (0., .28, .84, gray if idle else light), (.42, .2, .58, gray if idle else (255, 255, 255))):
+    w, h = max(2, round(r * wide)), round(r * high)
+    left, top = round(x + r + r * at - w / 2), round(y + r - h / 2)
+    if at == 0. and not idle:                    # the free place glows
+      rl.draw_rectangle_rounded(rl.Rectangle(left - r * .07, top - r * .07, w + r * .14, h + r * .14), .8, 6, rl.Color(*light, int(50 + 80 * beat)))
+    rl.draw_rectangle_rounded(rl.Rectangle(left, top, w, h), .8, 6, rl.Color(*tint, 255))
 
 
 def spot(next_call, settings, *args, **kwargs):

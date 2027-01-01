@@ -6,6 +6,7 @@ import struct
 import sys
 import time
 from types import SimpleNamespace as NS
+from unittest.mock import MagicMock
 
 import numpy as np
 import pytest
@@ -303,6 +304,45 @@ def test_the_line_for_taps_is_open_before_the_first_tap(monkeypatch):
   card, owner = H.card({"side": "right"}), NS(navigation=Navigation())
   H.listen(card, owner), H.listen(card, owner)
   assert opened == ["sweetSpotTap"]
+
+
+def on_a_four(monkeypatch, side="right", **changes):
+  """Where the card or the button is on a comma four, asked from StarPilot's own code. Only the drawing is left out."""
+  monkeypatch.setitem(sys.modules, "openpilot.starpilot.ui.raylib", MagicMock())      # the drawing library, missing on most PCs
+  from openpilot.starpilot.software import zerog_services as services
+  from openpilot.starpilot.ui.onroad_customization import default_document
+  from openpilot.starpilot.ui.onroad_state import AlertSize
+  monkeypatch.setitem(sys.modules, "openpilot.starpilot.ui.presentation", NS(FontRole=NS(BOLD=0)))
+  monkeypatch.setattr(services, "current", lambda: Path("/nowhere"))
+  monkeypatch.setattr(services, "read", lambda path: {"status": "Running", "updated": time.monotonic()} if str(path).endswith(".status") else {"mood": "idle"})
+  H, drawn = load("hooks"), []
+  monkeypatch.setattr(H, "draw", lambda owner, data, lines, bounds, roles: drawn.append(("card", bounds)))
+  monkeypatch.setattr(H, "small", lambda owner, data, bounds, *rest: drawn.append(("button", bounds)))
+
+  class Four(str):
+    size = 536, 240
+  layout = default_document()
+  layout["layouts"]["compact"]["speed_limit"].update(changes.pop("box", {}))
+  state = NS(**{**dict(alert=NS(size=AlertSize.NONE, critical=False, user_prompt=False, visual_alert=False), border_signals=None, signal_prompt=None,
+    customization=layout, quick_select_open=False, slc_prompt_open=False, reversing=False, reverse_driver_camera=False, metric=False, navigation=object(),
+    appearance=NS(camera_view=None), viewport_width=536, speed_limit=NS(action_enabled=False), longitudinal_active=False, longitudinal_overridden=False), **changes})
+  monkeypatch.setattr("openpilot.starpilot.ui.onroad_state.manual_slc_confirmation", lambda *a: False)
+  owner = NS(fonts=NS(profile=Four("compact")), alert=NS(fading=False), projection_viewport=None, navigation=Navigation())
+  card = H.card({"side": side})
+  card.sock = NS(send=lambda data: None)
+  assert card.road(lambda *a: "stock", {"side": side}, owner, state) == "stock"
+  assert card.bounds == (drawn[0][1] if drawn else None)
+  return drawn
+
+
+def test_a_small_button_while_directions_run(monkeypatch):
+  assert on_a_four(monkeypatch, navigation=None) == [("card", (162, 102, 142, 42))]
+  assert on_a_four(monkeypatch) == [("button", (414, 177, 54, 54))]
+  assert on_a_four(monkeypatch, "left") == [("button", (84, 177, 54, 54))]
+  assert on_a_four(monkeypatch, box={"y": 29}) == [("button", (414, 177, 54, 54))]
+  assert on_a_four(monkeypatch, box={"y": 60}) == [("button", (84, 177, 54, 54))]       # something is there: the other corner
+  assert on_a_four(monkeypatch, reversing=True) == on_a_four(monkeypatch, quick_select_open=True) == []
+  assert on_a_four(monkeypatch, border_signals=NS(left_blinker=True, right_blinker=False)) == []
 
 
 def test_no_name_is_used_twice(monkeypatch):
